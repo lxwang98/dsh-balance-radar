@@ -21,6 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'balanceRadar'
     const API_PATH = '/_dsh/balance-radar/api/snapshot'
     const POLL_MS = 10_000
+    const RETRY_MS = 3_000
     const REQUEST_TIMEOUT_MS = 20_000
 
     const ZH = {
@@ -57,7 +58,8 @@ window.__ModuleLoader__.load({
       resetsAt: '{time} 重置',
       resetSoon: '即将重置',
       footerNote: '数据来自当前模型的供应商，仅供参考，以官方账单为准。',
-      refreshFailed: '刷新失败：{message}。当前显示上次结果。',
+      refreshFailed: '暂时无法更新：{message}。正在自动重连，以下为上次结果。',
+      stale: '正在重连',
       notConnected: '未连接',
       unsupportedShort: '无余额来源',
       temporarilyUnavailable: '暂时不可用',
@@ -135,7 +137,8 @@ window.__ModuleLoader__.load({
       resetsAt: 'Resets {time}',
       resetSoon: 'Resets soon',
       footerNote: 'Read from the selected model’s provider for information only. Your official bill prevails.',
-      refreshFailed: 'Refresh failed: {message}. Showing the last result.',
+      refreshFailed: 'Could not update: {message}. Reconnecting automatically; showing the last result.',
+      stale: 'Reconnecting',
       notConnected: 'Not connected',
       unsupportedShort: 'No balance source',
       temporarilyUnavailable: 'Temporarily unavailable',
@@ -514,6 +517,61 @@ window.__ModuleLoader__.load({
       return payload
     }
 
+    // These errors usually mean the path to the provider is temporarily down
+    // (for example while a VPN changes route). Keep the last successful result
+    // on screen instead of replacing it with an error card.
+    const TRANSIENT_ERROR_CODES = new Set([
+      'network',
+      'timeout',
+      'provider_unavailable',
+      'service_unavailable',
+      'backend',
+      'internal_error',
+    ])
+
+    function isRetryableSnapshot(snapshot) {
+      if (!snapshot || snapshot.status !== 'error') return false
+      if (snapshot.errorCode === 'http_error') {
+        const status = Number(snapshot.httpStatus)
+        return status === 408 || status === 425 || status >= 500
+      }
+      return TRANSIENT_ERROR_CODES.has(snapshot.errorCode)
+    }
+
+    function sameSnapshotSource(previous, next) {
+      return previous.kind === next.kind
+        && previous.provider === next.provider
+        && (previous.selection?.model ?? null) === (next.selection?.model ?? null)
+    }
+
+    /**
+     * Merge one completed poll into the panel state.
+     * A good prior reading survives transient failures for the same model,
+     * while state.error lets the UI say it is reconnecting. Switching models or
+     * receiving a non-transient error replaces the reading immediately.
+     */
+    function applySnapshotResult(previous, sessionId, incoming) {
+      const sameSession = previous.sessionKey === sessionId
+      const previousSnapshot = sameSession ? previous.snapshot : null
+      if (incoming.status === 'ok') {
+        return { sessionKey: sessionId, snapshot: incoming, loading: false, refreshing: false, error: null }
+      }
+      if (incoming.status === 'error'
+        && isRetryableSnapshot(incoming)
+        && previousSnapshot
+        && previousSnapshot.status === 'ok'
+        && sameSnapshotSource(previousSnapshot, incoming)) {
+        return {
+          sessionKey: sessionId,
+          snapshot: previousSnapshot,
+          loading: false,
+          refreshing: false,
+          error: incoming.errorCode,
+        }
+      }
+      return { sessionKey: sessionId, snapshot: incoming, loading: false, refreshing: false, error: null }
+    }
+
     function useBalanceSnapshot(ctx, sessionId) {
       const [state, setState] = useState({
         sessionKey: null,
@@ -525,6 +583,7 @@ window.__ModuleLoader__.load({
       const seq = useRef(0)
       const abortRef = useRef(null)
       const busyRef = useRef(false)
+      const retryableRef = useRef(false)
 
       const run = useCallback((force) => {
         const id = ++seq.current
@@ -534,6 +593,7 @@ window.__ModuleLoader__.load({
         const controller = new AbortController()
         abortRef.current = controller
         busyRef.current = true
+        retryableRef.current = false
         setState((previous) => {
           const same = previous.sessionKey === sessionId
           const hasSnapshot = same && previous.snapshot !== null
@@ -554,7 +614,8 @@ window.__ModuleLoader__.load({
           if (seq.current !== id) return
           window.clearTimeout(timeout)
           busyRef.current = false
-          setState({ sessionKey: sessionId, snapshot, loading: false, refreshing: false, error: null })
+          retryableRef.current = isRetryableSnapshot(snapshot)
+          setState((previous) => applySnapshotResult(previous, sessionId, snapshot))
         }, (error) => {
           if (seq.current !== id) return
           window.clearTimeout(timeout)
@@ -563,11 +624,13 @@ window.__ModuleLoader__.load({
           if (error && error.name === 'AbortError') code = 'timeout'
           else if (error && error.code === 'backend') code = 'backend'
           else if (error && error.code === 'invalid_response') code = 'invalid_response'
+          const retryable = code !== 'invalid_response'
+          retryableRef.current = retryable
           setState((previous) => {
             const same = previous.sessionKey === sessionId
             return {
               sessionKey: sessionId,
-              snapshot: same ? previous.snapshot : null,
+              snapshot: retryable && same ? previous.snapshot : null,
               loading: false,
               refreshing: false,
               error: code,
@@ -582,17 +645,29 @@ window.__ModuleLoader__.load({
           if (!document.hidden && !busyRef.current) run(false)
         }
         const timer = window.setInterval(tick, POLL_MS)
+        const retryTick = () => {
+          if (!document.hidden && !busyRef.current && retryableRef.current) run(false)
+        }
+        const retryTimer = window.setInterval(retryTick, RETRY_MS)
         const onVisible = () => {
           if (!document.hidden && !busyRef.current) run(false)
         }
+        const onOnline = () => {
+          if (busyRef.current) return
+          run(false)
+        }
         document.addEventListener('visibilitychange', onVisible)
         window.addEventListener('focus', onVisible)
+        window.addEventListener('online', onOnline)
         return () => {
           window.clearInterval(timer)
+          window.clearInterval(retryTimer)
           document.removeEventListener('visibilitychange', onVisible)
           window.removeEventListener('focus', onVisible)
+          window.removeEventListener('online', onOnline)
           seq.current += 1
           busyRef.current = false
+          retryableRef.current = false
           if (abortRef.current) {
             try { abortRef.current.abort() } catch { /* already finished */ }
           }
@@ -763,9 +838,9 @@ window.__ModuleLoader__.load({
 
     function headerStatusKey(state) {
       const snapshot = state.snapshot
-      if (state.error) return 'temporarilyUnavailable'
       if (!snapshot) return state.loading || state.refreshing ? 'loading' : 'temporarilyUnavailable'
       if (snapshot.status !== 'ok') return 'temporarilyUnavailable'
+      if (state.error) return 'stale'
       if (state.refreshing) return 'refreshing'
       return 'live'
     }
@@ -844,7 +919,7 @@ window.__ModuleLoader__.load({
           stateError
             ? h('span', { className: 'br-status br-status--stale' },
               h('span', { className: 'br-status-dot' }),
-              t('temporarilyUnavailable'))
+              t('stale'))
             : snapshot
               ? h('span', { className: 'br-status' },
                 h('span', { className: 'br-status-dot' }),
@@ -1286,7 +1361,14 @@ window.__ModuleLoader__.load({
 
     // Pure helpers are exposed under a private key only so Node tests can
     // exercise state selection without a browser. The host loader ignores it.
-    exports.__test = { hasRealBalance, hasQuotaFirst, headerStatusKey, summaryAria }
+    exports.__test = {
+      hasRealBalance,
+      hasQuotaFirst,
+      headerStatusKey,
+      summaryAria,
+      applySnapshotResult,
+      isRetryableSnapshot,
+    }
     exports.inject = ['slots', 'locale']
     exports.apply = apply
     return exports

@@ -15,7 +15,7 @@ async function readJson(relativePath) {
 test('bundle manifest has a loadable host, client, patch, icon, locales and docs', async () => {
   const pkg = await readJson('package.json')
   assert.equal(pkg.name, 'dsh-balance-radar')
-  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.version, '0.1.1')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, 'index.js')
   assert.equal(pkg.exports['.'], './index.js')
@@ -39,6 +39,7 @@ test('bundle manifest has a loadable host, client, patch, icon, locales and docs
     'LICENSE',
     'lib/core.js',
     'lib/service.js',
+    'lib/network.js',
   ]) {
     await access(path.join(ROOT, relativePath))
   }
@@ -212,7 +213,7 @@ test('client registers the declared module and contributes an additive sidebar f
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
   assert.equal(zh.title, '余额雷达')
   assert.equal(en.title, 'Balance Radar')
-  for (const key of ['live', 'loading', 'firstLoadHint', 'refresh', 'refreshing', 'updatedAt', 'balance', 'quota', 'bonus', 'errNoCredentials', 'hintDeepSeek', 'hintChatGpt', 'hintClaude']) {
+  for (const key of ['live', 'stale', 'loading', 'firstLoadHint', 'refresh', 'refreshing', 'updatedAt', 'balance', 'quota', 'bonus', 'errNoCredentials', 'hintDeepSeek', 'hintChatGpt', 'hintClaude']) {
     assert.equal(typeof zh[key], 'string', `missing zh.${key}`)
     assert.equal(typeof en[key], 'string', `missing en.${key}`)
     assert.ok(zh[key].length > 0 && en[key].length > 0)
@@ -271,7 +272,7 @@ test('quota-only accounts lead with quota and expose no live label while loading
   assert.equal(headerStatusKey({ snapshot: null, loading: true, refreshing: true, error: null }), 'loading')
   assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: false, error: null }), 'live')
   assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: true, error: null }), 'refreshing')
-  assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: false, error: 'network' }), 'temporarilyUnavailable')
+  assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: false, error: 'network' }), 'stale')
   assert.equal(headerStatusKey({ snapshot: { status: 'error', errorCode: 'no_credentials' }, loading: false, refreshing: false, error: null }), 'temporarilyUnavailable')
 
   const aria = summaryAria(ok, { error: null }, (key) => key, 'en')
@@ -279,6 +280,65 @@ test('quota-only accounts lead with quota and expose no live label while loading
   assert.match(aria, /remaining/)
   assert.equal(aria.includes('—'), false)
   assert.equal(aria.includes('balance'), false)
+})
+
+test('transient refresh failures keep the last good reading; auth and schema errors do not', async () => {
+  const client = await getClientExports()
+  const { applySnapshotResult, isRetryableSnapshot } = client.__test
+  const previousSnapshot = {
+    status: 'ok',
+    kind: 'deepseek',
+    provider: 'deepseek-official',
+    selection: { model: 'deepseek-flash' },
+    balances: [{ amount: '10.00', currency: 'CNY' }],
+  }
+  const previous = {
+    sessionKey: 'session-1',
+    snapshot: previousSnapshot,
+    loading: false,
+    refreshing: false,
+    error: null,
+  }
+  const errorSnapshot = (errorCode, extra = {}) => ({
+    status: 'error',
+    errorCode,
+    kind: 'deepseek',
+    provider: 'deepseek-official',
+    selection: { model: 'deepseek-flash' },
+    ...extra,
+  })
+
+  for (const errorCode of ['network', 'timeout', 'provider_unavailable', 'service_unavailable', 'backend', 'internal_error']) {
+    const incoming = errorSnapshot(errorCode)
+    assert.equal(isRetryableSnapshot(incoming), true, errorCode)
+    const next = applySnapshotResult(previous, 'session-1', incoming)
+    assert.equal(next.snapshot, previousSnapshot, `keeps last reading for ${errorCode}`)
+    assert.equal(next.error, errorCode)
+    assert.equal(next.refreshing, false)
+  }
+  assert.equal(isRetryableSnapshot(errorSnapshot('http_error', { httpStatus: 503 })), true)
+  assert.equal(isRetryableSnapshot(errorSnapshot('http_error', { httpStatus: 404 })), false)
+  for (const errorCode of ['auth_expired', 'forbidden', 'rate_limited', 'invalid_response', 'no_credentials', 'provider_unsupported']) {
+    const incoming = errorSnapshot(errorCode)
+    assert.equal(isRetryableSnapshot(incoming), false, errorCode)
+    const next = applySnapshotResult(previous, 'session-1', incoming)
+    assert.notEqual(next.snapshot, previousSnapshot, `replaces last reading for ${errorCode}`)
+    assert.equal(next.snapshot.status, 'error')
+    assert.equal(next.error, null)
+  }
+
+  const switched = applySnapshotResult(previous, 'session-1', {
+    ...errorSnapshot('network'),
+    selection: { model: 'deepseek-v4-pro' },
+  })
+  assert.equal(switched.snapshot.status, 'error', 'a different model must not show the previous model balance')
+  const otherSession = applySnapshotResult(previous, 'session-2', errorSnapshot('network'))
+  assert.equal(otherSession.snapshot.status, 'error', 'a different session must not reuse the old balance')
+
+  const fresh = { status: 'ok', kind: 'deepseek', provider: 'deepseek-official', selection: { model: 'deepseek-flash' }, balances: [] }
+  const recovered = applySnapshotResult({ ...previous, error: 'network' }, 'session-1', fresh)
+  assert.equal(recovered.snapshot, fresh)
+  assert.equal(recovered.error, null)
 })
 
 test('local host route mounts on webServer with required auth and returns sanitized snapshots', async () => {

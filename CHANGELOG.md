@@ -2,6 +2,22 @@
 
 本项目采用[语义化版本](https://semver.org/lang/zh-CN/)。GitHub 上的正式版本见 [Releases](https://github.com/lxwang98/dsh-balance-radar/releases)。
 
+## [v0.1.1](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.1) — 2026-12-25
+
+### 修复
+
+- 解决连接 VPN 或网络路径变化后，余额卡片可能显示“连接失败”并持续不可用的问题。没有针对某个 VPN 品牌写死逻辑。
+- 新增统一的出站网络层：DSH 原有 `fetch` 失败后，按预算自动改用全新直连、Windows 已启用系统代理或环境代理；记住刚刚成功的路线，下次失败再重新探测全部路线。支持 HTTP/HTTPS 与 SOCKS5 代理，遵守 `ProxyOverride` / `NO_PROXY`，并忽略 `ProxyEnable=0` 时的残留 `ProxyServer`。
+- 临时连接失败时保留上次成功读数并标记 **重连中**，每 3 秒自动重试，同时保留 10 秒常规轮询与页面回到前台时的刷新。认证、权限或响应格式错误不会被误当成临时网络故障。
+- 官方 DeepSeek 账户读取使用有界超时，仍然优先走官方余额；必要时可由 API Key 路径在剩余预算内接管。全部供应商请求共享 15 秒时限，错误结果不缓存。
+- 保持紧凑的网络错误码（如 `network`、`timeout`），继续避免将响应正文、密钥或完整异常对象暴露到浏览器。
+
+### 验证
+
+- 自动化测试由 39 项增至 **55 项，全部通过**；新增 Windows 代理配置解析、绕过规则、环境代理、SOCKS5 调度、共享预算、官方账户超时、错误不缓存与旧读数保留等回归用例。
+- 使用 DSH 自带的 Electron/undici 运行时验证了代理调度器可创建，并在本地测试服务器上实测了“默认连接失败 → 系统/环境代理或全新直连回退”的完整路径。
+- 在 DSH 0.3.0-rc.5 桌面端、VPN 已连接的实际界面中手动刷新：遇到一次 `timeout` 时旧余额继续显示并转为“正在重连”，自动重试后恢复“实时”并刷新到最新余额。
+
 ## [v0.1.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.0) — 2026-12-25
 
 余额雷达首个公开版本。
@@ -30,6 +46,10 @@
 - 不自动刷新 OAuth 令牌；令牌失效后需在 DSH 或对应插件中重新登录。
 
 ## English
+
+### v0.1.1 — 2026-12-25
+
+Networking resilience update. Balance Radar no longer stays stuck on “connection failed” after connecting to a VPN or changing networks. If DSH's normal fetch fails, a budgeted transport retries over a fresh direct connection, the enabled Windows system proxy, or environment-configured HTTP/HTTPS/SOCKS5 proxies. It remembers the working route for the next poll, ignores disabled/stale proxy settings, and honors proxy bypass rules. Transient failures keep the last good reading marked **Reconnecting**, retry every 3 seconds and recover on the next poll or refresh; auth or schema errors replace stale data immediately. DeepSeek's official account read is time-bounded with an API-key fallback, and provider errors are not cached. Test suite expanded from 39 to **55 passing tests**; no runtime dependency was added. The bundled Electron/undici runtime was verified with local routing smoke tests. In the real DSH 0.3.0-rc.5 desktop UI with a VPN connected, a manual refresh hit a transient timeout, kept the last balance in Reconnecting state, and then recovered to a fresh Live reading after automatic retry.
 
 ### v0.1.0 — 2026-12-25
 

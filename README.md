@@ -2,7 +2,7 @@
 
 **English** · [简体中文](./README.zh.md)
 
-**Current release: [v0.1.0 — first public release](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.0)** · [Changelog](./CHANGELOG.md)
+**Current release: [v0.1.1 — VPN-resilient networking](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.1)** · [Changelog](./CHANGELOG.md)
 
 Balance Radar is a DeepSeek Harness (DSH) plugin that keeps the selected model's balance and subscription quota visible in the sidebar, directly above the account row.
 
@@ -12,7 +12,7 @@ Balance Radar is a DeepSeek Harness (DSH) plugin that keeps the selected model's
 - **OpenCode Go** → shows monthly, weekly and rolling quota windows.
 - Any other provider → shows an explicit “No balance source” state rather than guessing from the model name.
 
-The dock refreshes every 10 seconds while the DSH page is visible, when the page regains focus, and on demand via **Refresh**. The signed-in DSH account stays the source of truth; nothing is sent to any third-party server other than the selected provider's own usage endpoint.
+The dock refreshes every 10 seconds while the DSH page is visible, when the page regains focus, and on demand via **Refresh**. A transient connectivity failure keeps the last good reading marked **Reconnecting**, retries every 3 seconds, and also recovers on the next normal poll or manual refresh. The signed-in DSH account stays the source of truth; nothing is sent to any third-party server other than the selected provider's own usage endpoint.
 
 ## Requirements
 
@@ -92,16 +92,28 @@ The key is read from `OPENCODE_GO_API_KEY`, falling back to the historical `OPEN
 ## What “real-time” means
 
 - The sidebar dock polls the local DSH route every **10 seconds** while the page is visible; it also refreshes on focus/visibility changes.
+- If a poll fails because the network changes (for example a VPN connects, reconnects, or switches route), the last good reading stays visible with a **Reconnecting** indicator and a retry runs every **3 seconds**. A manual **Refresh** takes over immediately. Expired logins and permission errors are not treated as transient and replace the old reading with the actual error.
 - A new session's selected provider is picked up automatically. A provider switch inside an existing session is picked up at the next poll.
 - Host-side caching reduces provider calls: **8 seconds** for DeepSeek and **30 seconds** for the other providers. **Refresh** bypasses the cache (`force=1`); if another browser tab has just fetched the same provider, the host coalesces concurrent calls.
 - The tiny card shows the main result (balance, or the top quota windows when there is no cash balance; in all cases the current provider and a live/stale indicator). Click it for all returned windows, balances, plan, credits, spend, timestamps and a refresh button.
-- The card is labelled “实时 / Live” for a successfully retrieved snapshot. A transport error leaves the last result visible where possible with a stale indicator; a provider error is shown explicitly with a short reason and a detailed hint on click.
+- The card is labelled “实时 / Live” only for a successfully retrieved snapshot. A transient transport error leaves the last result visible with **重连中 / Reconnecting**; a provider error is shown explicitly with a short reason and a detailed hint on click.
+
+## Network changes and VPNs
+
+Balance Radar has no VPN-vendor-specific logic. A VPN is one reason the network path can change, so the host transport is designed to recover from any network-path change:
+
+- The normal DSH `fetch` is always tried first. If it fails or times out, the host retries with a fresh direct connection and then with any enabled proxy candidates. It remembers the route that just worked so the next poll is fast again; a later failure clears that preference and tries the full route list again on the following poll.
+- On Windows, the host reads the current-user Internet Settings and uses `ProxyServer` **only when `ProxyEnable` is on**. This avoids a common VPN artifact: a stale `ProxyServer` value left behind after the VPN client disconnects. `ProxyOverride` and `NO_PROXY` bypass rules are respected. HTTP/HTTPS and SOCKS5 proxy endpoints are supported.
+- `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` (and their lowercase forms) are also considered when the normal path fails. The local DSH API itself is never sent through a proxy; only requests to the selected provider's HTTPS endpoint are retried.
+- Every retry shares the same **15-second** host budget with the first attempt. A slow route cannot consume the entire budget, so a healthy fallback still has time to answer. Provider requests still use `redirect: 'error'`.
+- Proxy-capable fallback reuses the `undici` package bundled with DSH; no separate dependency or installation step is added. If that bundled transport is unavailable, the normal DSH fetch path still works as before.
 
 ## Privacy and security
 
 - **Credentials never reach the browser.** Token reading, provider requests and token hashing happen in the host half (`index.js` + `lib/service.js`). The client only receives a sanitised snapshot containing provider/model labels, quota numbers, balances (when returned), timestamps and compact error codes.
 - The local API is `GET /_dsh/balance-radar/api/snapshot` with `auth: 'required'` on DSH's authenticated web server. It is not a public HTTP server and returns `Cache-Control: no-store`.
 - Provider requests set `redirect: 'error'` so a redirect cannot forward a bearer token to another origin. Errors keep only compact codes (for example `auth_expired`, `rate_limited`, `invalid_response`), never response bodies or credentials. Tokens are used only as short one-way cache-key hashes on the host.
+- The network fallback only reads Windows proxy configuration and the proxy-related environment variables above. It does not enumerate VPN accounts, read VPN logs, or send telemetry. A proxy URL from system/environment configuration is used as the proxy endpoint; credentials embedded in a proxy URL are not logged or returned to the browser.
 - Credential refs are resolved on every read, so rotating a key (or signing in again) is picked up without editing the plugin.
 - No analytics, remote logic, or additional third-party service is used.
 
@@ -116,8 +128,8 @@ The key is read from `OPENCODE_GO_API_KEY`, falling back to the historical `OPEN
 
 ## Verification status
 
-- **Live:** installed and enabled as a local DSH bundle; the sidebar dock rendered real DeepSeek official-account snapshots, updated live as the balance changed, and its details popover opened in the DSH desktop window (UX review pass).
-- **Automated offline tests:** **39/39 passing**. Coverage includes provider classification, normalisation for DeepSeek API/ChatGPT/Claude/OpenCode Go, selection precedence, credential lookup precedence (including OAuth grant and Claude vault), cache/force/concurrency behaviour, HTTP error mapping, secret redaction, manifest/client-loader smoke tests, adaptive theme-token checks, quota-first display logic, and host route sanitisation. Tests use representative fixtures and never perform a network request.
+- **Live:** installed and enabled as a local DSH bundle; the sidebar dock rendered real DeepSeek official-account snapshots, updated live as the balance changed, and its details popover opened in the DSH desktop window (UX review pass). In v0.1.1, with a VPN connected, a manual refresh hit a transient timeout: the last balance stayed visible as **Reconnecting**, then an automatic retry returned to **Live** with a newer balance. The fallback transport was also exercised against local test servers using DSH's bundled Electron/undici runtime.
+- **Automated offline tests:** **55/55 passing**. Coverage includes provider classification, normalisation for DeepSeek API/ChatGPT/Claude/OpenCode Go, selection precedence, credential lookup precedence (including OAuth grant and Claude vault), cache/force/concurrency behaviour, HTTP error mapping, secret redaction, manifest/client-loader smoke tests, adaptive theme-token checks, quota-first display logic, host route sanitisation, Windows/environment proxy parsing, proxy-bypass rules, shared request deadlines, proxy/direct fallback selection, bounded official-account requests, transient-error recovery and stale-reading retention. Tests use representative fixtures and fake transports; they never perform a real network request.
 - **Not live-verified in this profile:** ChatGPT, Claude and OpenCode Go subscription endpoints, because this DSH profile has no active login for those subscription services. They are implemented and covered by fixture tests; results depend on the provider continuing to serve these endpoints.
 
 ## Development
@@ -135,11 +147,12 @@ Layout:
 | `index.js` | Host plugin entry and authenticated local route |
 | `lib/core.js` | Pure provider classification and response normalisation |
 | `lib/service.js` | Host credential lookup, provider requests, caching, error mapping |
+| `lib/network.js` | Budgeted outbound transport with system/environment proxy discovery and fresh-connection fallback |
 | `client.js` | DSH `window.__ModuleLoader__` browser bundle and sidebar UI |
 | `locale/{en,zh}.json` | Bundle display metadata |
 | `cordis.patch.yml` | Bundle mount patch |
 | `icon.svg` | Bundle icon |
-| `tests/*.test.mjs` | Offline Node tests |
+| `tests/*.test.mjs` | Offline Node tests (including `tests/network.test.mjs`) |
 
 ## License
 

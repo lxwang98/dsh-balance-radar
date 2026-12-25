@@ -8,10 +8,12 @@
 
 import {
   createBalanceService,
+  DEFAULT_TIMEOUT_MS,
   parseClientMeta,
   sanitizeClientMeta,
   SCHEMA_VERSION,
 } from './lib/service.js'
+import { createNetworkTransport } from './lib/network.js'
 
 export const name = 'dsh-balance-radar'
 
@@ -32,9 +34,16 @@ export function apply(ctx) {
     }
   }
 
+  const transport = createNetworkTransport({
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    env: process.env,
+    platform: process.platform,
+  })
   const balances = createBalanceService({
     now: () => Date.now(),
     fetchImpl: (...args) => globalThis.fetch(...args),
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    outbound: transport,
     credentials: getService('credentials'),
     sessions: getService('sessions'),
     agentDefaultModel: getService('agentDefaultModel'),

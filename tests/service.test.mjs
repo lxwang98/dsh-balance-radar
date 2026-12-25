@@ -526,3 +526,96 @@ test('all non-secret snapshot fields are always present for the browser', async 
   assert.equal(snapshot.status, 'unavailable')
   assert.equal(snapshot.fetchedAt, NOW)
 })
+
+test('transient provider errors are never cached and the next poll can recover immediately', async () => {
+  let calls = 0
+  let failing = true
+  const service = createBalanceService(baseOptions({
+    credentials: credentials({ refs: { DEEPSEEK_API_KEY: 'sk-transient-test' } }),
+    fetchImpl: async () => {
+      calls += 1
+      if (failing) throw new TypeError('fetch failed while VPN reconnects')
+      return json({ balance_infos: [{ currency: 'CNY', total_balance: '42.00' }] })
+    },
+  }))
+  const failed = await service.readSnapshot({})
+  assert.equal(failed.status, 'error')
+  assert.equal(failed.errorCode, 'network')
+  assert.equal(calls, 1)
+
+  failing = false
+  const recovered = await service.readSnapshot({})
+  assert.equal(recovered.status, 'ok')
+  assert.equal(recovered.balances[0].amount, '42.00')
+  assert.equal(calls, 2, 'the failed result was not served from cache')
+
+  await service.readSnapshot({})
+  assert.equal(calls, 2, 'the successful result still uses the normal short cache')
+})
+
+test('a hung official DeepSeek balance call is cut short so the API-key path can still answer', async () => {
+  let fallbackCalls = 0
+  const service = createBalanceService(baseOptions({
+    credentials: credentials({ refs: { DEEPSEEK_API_KEY: 'sk-fallback-budget' } }),
+    timeoutMs: 1_000,
+    officialTimeoutMs: 25,
+    getDeepSeekAccount: () => ({ getBalance: () => new Promise(() => {}) }),
+    fetchImpl: async () => {
+      fallbackCalls += 1
+      return json({ balance_infos: [{ currency: 'CNY', total_balance: '7.25' }] })
+    },
+  }))
+  const started = Date.now()
+  const snapshot = await service.readSnapshot({})
+  const elapsed = Date.now() - started
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.balances[0].amount, '7.25')
+  assert.equal(fallbackCalls, 1)
+  assert.ok(elapsed >= 15 && elapsed < 500, `official timeout should be short, got ${elapsed}ms`)
+})
+
+test('a hung official account without a fallback reports timeout instead of waiting for the whole poll', async () => {
+  const service = createBalanceService(baseOptions({
+    officialTimeoutMs: 20,
+    getDeepSeekAccount: () => ({ getBalance: () => new Promise(() => {}) }),
+  }))
+  const started = Date.now()
+  const snapshot = await service.readSnapshot({})
+  assert.equal(snapshot.status, 'error')
+  assert.equal(snapshot.errorCode, 'timeout')
+  assert.ok(Date.now() - started < 500)
+})
+
+test('provider requests go through the injected outbound transport with the remaining budget', async () => {
+  const calls = []
+  const outbound = {
+    async request(url, init, budgetMs) {
+      calls.push({ url, init, budgetMs })
+      return {
+        ok: true,
+        status: 200,
+        text: JSON.stringify({ balance_infos: [{ currency: 'CNY', total_balance: '12.34' }] }),
+      }
+    },
+  }
+  let fetchCalls = 0
+  const service = createBalanceService(baseOptions({
+    credentials: credentials({ refs: { DEEPSEEK_API_KEY: 'sk-outbound-test' } }),
+    getDeepSeekAccount: () => ({ getBalance: async () => ({ status: 'failed' }) }),
+    fetchImpl: async () => { fetchCalls += 1; throw new Error('direct fetch must not be used') },
+    outbound,
+    timeoutMs: 800,
+  }))
+  const snapshot = await service.readSnapshot({ force: true })
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.balances[0].amount, '12.34')
+  assert.equal(fetchCalls, 0)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, DEEPSEEK_API_BALANCE_URL)
+  assert.equal(calls[0].init.method, 'GET')
+  assert.equal(calls[0].init.redirect, 'error')
+  assert.equal(calls[0].init.headers.Accept, 'application/json')
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer sk-outbound-test')
+  assert.ok(calls[0].budgetMs > 0 && calls[0].budgetMs <= 800)
+  assert.equal(JSON.stringify(snapshot).includes('sk-outbound-test'), false)
+})
