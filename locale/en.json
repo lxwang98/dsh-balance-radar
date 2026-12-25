@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Balance Radar",
+    "description": "Shows your DeepSeek balance, or the quota and any balance returned for the current ChatGPT (Codex), Claude subscription, or OpenCode Go model, above the account row in the sidebar. Click for details; it refreshes every 10 seconds. Reads DSH credential records and queries provider usage endpoints from the host—no credential reaches the browser. Subscription usage endpoints are unofficial, and pay-as-you-go API keys cannot read subscription quota. Sign in to the provider in DSH first. Disabling removes the dock and stops polling."
+  }
+}

@@ -1,0 +1,4 @@
+# Mount the bundle in a DeepSeek Harness profile.
+- insert:
+    - id: balance-radar
+      name: dsh-balance-radar

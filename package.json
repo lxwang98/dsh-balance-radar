@@ -1,0 +1,61 @@
+{
+  "name": "dsh-balance-radar",
+  "version": "0.1.0",
+  "description": "A DeepSeek Harness sidebar plugin that keeps your DeepSeek balance and ChatGPT / Claude quota within sight.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "balance",
+    "quota",
+    "chatgpt",
+    "claude"
+  ],
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check index.js && node --check client.js && node --check lib/core.js && node --check lib/service.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lxwang98/dsh-balance-radar.git"
+  },
+  "homepage": "https://github.com/lxwang98/dsh-balance-radar#readme",
+  "bugs": {
+    "url": "https://github.com/lxwang98/dsh-balance-radar/issues"
+  },
+  "license": "MIT"
+}

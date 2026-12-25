@@ -1,0 +1,351 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { access, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import vm from 'node:vm'
+import { fileURLToPath } from 'node:url'
+import { API_PATH, apply, inject, name } from '../index.js'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+async function readJson(relativePath) {
+  return JSON.parse(await readFile(path.join(ROOT, relativePath), 'utf8'))
+}
+
+test('bundle manifest has a loadable host, client, patch, icon, locales and docs', async () => {
+  const pkg = await readJson('package.json')
+  assert.equal(pkg.name, 'dsh-balance-radar')
+  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.type, 'module')
+  assert.equal(pkg.main, 'index.js')
+  assert.equal(pkg.exports['.'], './index.js')
+  assert.equal(pkg.exports['./client'], './client.js')
+  assert.equal(pkg.exports['./icon'], './icon.svg')
+  assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+  assert.equal(pkg.dsh.client.platform, 'web')
+  assert.equal(pkg.dsh.client.immediately, true)
+  assert.ok(Array.isArray(pkg.dsh.client.inject))
+  assert.equal(pkg.license, 'MIT')
+  assert.match(pkg.repository.url, /^https:\/\/github\.com\/lxwang98\/dsh-balance-radar\.git$/)
+  for (const relativePath of [
+    pkg.main,
+    pkg.dsh.bundle.patch,
+    pkg.exports['./client'],
+    pkg.exports['./icon'],
+    'locale/en.json',
+    'locale/zh.json',
+    'README.md',
+    'README.zh.md',
+    'LICENSE',
+    'lib/core.js',
+    'lib/service.js',
+  ]) {
+    await access(path.join(ROOT, relativePath))
+  }
+})
+
+test('bundle patch and localized metadata are consistent', async () => {
+  const pkg = await readJson('package.json')
+  const patch = await readFile(path.join(ROOT, 'cordis.patch.yml'), 'utf8')
+  assert.match(patch, /^\s*-\s*insert:/m)
+  assert.match(patch, /id:\s*balance-radar\b/)
+  assert.match(patch, /name:\s*dsh-balance-radar\b/)
+  const en = await readJson('locale/en.json')
+  const zh = await readJson('locale/zh.json')
+  assert.equal(en.meta.title, 'Balance Radar')
+  assert.equal(zh.meta.title, '余额雷达')
+  assert.equal(typeof en.meta.description, 'string')
+  assert.equal(typeof zh.meta.description, 'string')
+  assert.ok(en.meta.description.length > 60 && en.meta.description.length < 600)
+  assert.ok(zh.meta.description.length > 30 && zh.meta.description.length < 600)
+  assert.match(en.meta.description, /DeepSeek/)
+  assert.match(en.meta.description, /ChatGPT/)
+  assert.match(en.meta.description, /Claude/)
+  assert.match(zh.meta.description, /DeepSeek/)
+  assert.match(zh.meta.description, /ChatGPT/)
+  assert.match(zh.meta.description, /Claude/)
+  assert.equal(pkg.description.length > 20, true)
+})
+
+function loadClientBundle(source) {
+  let captured
+  const window = {
+    __ModuleLoader__: {
+      load(spec) {
+        assert.equal(captured, undefined, 'client must register exactly one module')
+        captured = spec
+      },
+    },
+    localStorage: { getItem: () => null },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    innerWidth: 1200,
+    innerHeight: 800,
+  }
+  const created = []
+  const document = {
+    head: { appendChild: (element) => created.push(element) },
+    body: {},
+    createElement: (tag) => ({
+      tag,
+      textContent: '',
+      attributes: {},
+      setAttribute(name, value) { this.attributes[name] = value },
+      remove() { this.removed = true },
+    }),
+    documentElement: { lang: 'zh-CN' },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const sandbox = {
+    window,
+    document,
+    navigator: { language: 'zh-CN' },
+    console,
+    URLSearchParams,
+    AbortController,
+  }
+  vm.runInNewContext(source, sandbox, { filename: 'client.js' })
+  return { captured, window, document, created }
+}
+
+async function getClientLoaded() {
+  return loadClientBundle(await readFile(path.join(ROOT, 'client.js'), 'utf8'))
+}
+
+async function getClientExports() {
+  const { captured } = await getClientLoaded()
+  const React = {
+    createElement: () => null,
+    Fragment: 'Fragment',
+    useState: () => [],
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useRef: () => ({}),
+    useCallback: (fn) => fn,
+  }
+  const ReactDOM = { createPortal: () => null }
+  return captured.factory((id) => {
+    if (id === 'react') return React
+    if (id === 'react-dom') return ReactDOM
+    throw new Error(`unexpected client module: ${id}`)
+  })
+}
+
+test('client registers the declared module and contributes an additive sidebar footer action', async () => {
+  const pkg = await readJson('package.json')
+  const { captured, created } = await getClientLoaded()
+  assert.ok(captured)
+  assert.equal(captured.id, pkg.name)
+  assert.equal(typeof captured.factory, 'function')
+  const React = {
+    createElement: () => null,
+    Fragment: 'Fragment',
+    useState: () => [],
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useRef: () => ({}),
+    useCallback: (fn) => fn,
+  }
+  const ReactDOM = { createPortal: () => null }
+  const exports = captured.factory((id) => {
+    if (id === 'react') return React
+    if (id === 'react-dom') return ReactDOM
+    throw new Error(`unexpected client module: ${id}`)
+  })
+  assert.deepEqual(Array.from(exports.inject), ['slots', 'locale'])
+  assert.equal(typeof exports.apply, 'function')
+
+  const registered = []
+  const injected = []
+  const locales = []
+  const effects = []
+  const ctx = {
+    effect(fn, label) {
+      effects.push(label)
+      const dispose = fn()
+      return () => { if (typeof dispose === 'function') dispose() }
+    },
+    locale: {
+      register(namespace, dictionaries) {
+        locales.push({ namespace, dictionaries })
+        return () => {}
+      },
+    },
+    slots: {
+      inject(slotName, callback) {
+        injected.push(slotName)
+        return callback()
+      },
+      register(descriptor, component) {
+        registered.push({ descriptor, component })
+        return () => {}
+      },
+    },
+  }
+  exports.apply(ctx)
+  assert.deepEqual(injected, ['sidebar.footer.action'])
+  assert.equal(registered.length, 1)
+  // Normalise the cross-realm object created by the VM so prototype identity
+  // does not make a structurally equal descriptor fail.
+  assert.deepEqual(JSON.parse(JSON.stringify(registered[0].descriptor)), {
+    name: 'sidebar.footer.action',
+    id: 'balance-radar',
+    order: 10,
+    label: '余额雷达',
+    locale: 'balanceRadar',
+  })
+  assert.equal(typeof registered[0].component, 'function')
+  assert.equal(registered[0].component.displayName, 'BalanceRadarAction')
+  assert.equal(created.length, 1)
+  assert.equal(created[0].tag, 'style')
+  assert.equal(created[0].attributes['data-dsh-balance-radar'], '')
+  assert.ok(created[0].textContent.includes('.br-card'))
+
+  assert.equal(locales.length, 1)
+  assert.equal(locales[0].namespace, 'balanceRadar')
+  const { zh, en } = locales[0].dictionaries
+  assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
+  assert.equal(zh.title, '余额雷达')
+  assert.equal(en.title, 'Balance Radar')
+  for (const key of ['live', 'loading', 'firstLoadHint', 'refresh', 'refreshing', 'updatedAt', 'balance', 'quota', 'bonus', 'errNoCredentials', 'hintDeepSeek', 'hintChatGpt', 'hintClaude']) {
+    assert.equal(typeof zh[key], 'string', `missing zh.${key}`)
+    assert.equal(typeof en[key], 'string', `missing en.${key}`)
+    assert.ok(zh[key].length > 0 && en[key].length > 0)
+  }
+  assert.ok(Object.keys(zh).length > 50)
+})
+
+test('client styles use only the public adaptive theme tokens', async () => {
+  const source = await readFile(path.join(ROOT, 'client.js'), 'utf8')
+  const marker = 'const STYLE = `'
+  const start = source.indexOf(marker)
+  const end = source.indexOf('\n`\n', start)
+  assert.ok(start > 0 && end > start)
+  const style = source.slice(start + marker.length, end)
+  const exposed = new Set([
+    '--dsw-alias-bg-base',
+    '--dsw-alias-bg-layer-1',
+    '--dsw-alias-bg-layer-2',
+    '--dsw-alias-bg-overlay',
+    '--dsw-alias-border-l1',
+    '--dsw-alias-border-l2',
+    '--dsw-alias-brand-primary',
+    '--dsw-alias-label-primary',
+    '--dsw-alias-label-secondary',
+    '--dsw-alias-state-error-primary',
+    '--dsw-alias-state-idle-primary',
+    '--dsw-alias-state-success-primary',
+    '--dsw-alias-state-warn-primary',
+  ])
+  const used = new Set(style.match(/--dsw-[a-z0-9-]+/g) || [])
+  for (const token of used) assert.ok(exposed.has(token), `uses unavailable theme token ${token}`)
+  assert.doesNotMatch(style, /var\(--dsw-[^,)]+,/, 'theme variables must not carry fixed-colour fallbacks')
+  assert.doesNotMatch(style, /#[0-9a-f]{3,8}\b|rgba?\(/i, 'STYLE must not contain literal colours')
+  assert.match(style, /\.br-pop\{[^\n]*background:var\(--dsw-alias-bg-overlay\)/, 'popover uses the elevated overlay surface')
+  assert.match(style, /\.br-pop\{[^\n]*--br-sub:var\(--dsw-alias-label-primary\)/, 'popover text stays AA on the overlay in both themes')
+})
+
+test('quota-only accounts lead with quota and expose no live label while loading or stale', async () => {
+  const client = await getClientExports()
+  const { hasRealBalance, hasQuotaFirst, headerStatusKey, summaryAria } = client.__test
+  const quota = [{ id: 'five-hour', category: 'five_hour', usedPercent: 20, remainingPercent: 80 }]
+
+  assert.equal(hasRealBalance({ kind: 'deepseek', balances: [{ amount: '10', currency: 'CNY' }] }), true)
+  assert.equal(hasRealBalance({ kind: 'openai-codex', balances: [] }), false)
+  assert.equal(hasRealBalance({ kind: 'chatgpt', balances: [], credits: { hasCredits: false, unlimited: false, balance: null } }), false)
+  assert.equal(hasRealBalance({ kind: 'chatgpt', balances: [], credits: { unlimited: true, balance: null } }), true)
+  assert.equal(hasRealBalance({ kind: 'chatgpt', balances: [], credits: { unlimited: false, balance: '4.5' } }), true)
+  assert.equal(hasRealBalance({ kind: 'chatgpt', balances: [], credits: { unlimited: false, balance: undefined } }), false)
+
+  assert.equal(hasQuotaFirst({ kind: 'claude', balances: [], windows: quota }), true)
+  assert.equal(hasQuotaFirst({ kind: 'chatgpt', balances: [], windows: quota, credits: { hasCredits: false, unlimited: false, balance: null } }), true)
+  assert.equal(hasQuotaFirst({ kind: 'chatgpt', balances: [], windows: quota, credits: { hasCredits: true, unlimited: false, balance: '4.5' } }), false)
+  assert.equal(hasQuotaFirst({ kind: 'deepseek', balances: [{ amount: '10', currency: 'CNY' }], windows: [] }), false)
+
+  const ok = { status: 'ok', kind: 'claude', balances: [], windows: quota }
+  assert.equal(headerStatusKey({ snapshot: null, loading: true, refreshing: true, error: null }), 'loading')
+  assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: false, error: null }), 'live')
+  assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: true, error: null }), 'refreshing')
+  assert.equal(headerStatusKey({ snapshot: ok, loading: false, refreshing: false, error: 'network' }), 'temporarilyUnavailable')
+  assert.equal(headerStatusKey({ snapshot: { status: 'error', errorCode: 'no_credentials' }, loading: false, refreshing: false, error: null }), 'temporarilyUnavailable')
+
+  const aria = summaryAria(ok, { error: null }, (key) => key, 'en')
+  assert.match(aria, /claude/i)
+  assert.match(aria, /remaining/)
+  assert.equal(aria.includes('—'), false)
+  assert.equal(aria.includes('balance'), false)
+})
+
+test('local host route mounts on webServer with required auth and returns sanitized snapshots', async () => {
+  const pkg = await readJson('package.json')
+  assert.equal(name, pkg.name)
+  assert.deepEqual(inject, ['webServer', 'credentials', 'sessions', 'agentDefaultModel'])
+  assert.equal(API_PATH, '/_dsh/balance-radar/api/snapshot')
+
+  const routes = []
+  const observedClientMeta = []
+  const services = {
+    credentials: {
+      async resolve() { return undefined },
+      async readRecord() { return undefined },
+    },
+    sessions: { get() { return undefined } },
+    agentDefaultModel: { currentSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-flash' }) },
+    deepseekAccount: {
+      async getBalance(clientMeta) {
+        observedClientMeta.push(clientMeta)
+        return {
+          status: 'ready',
+          value: [{ currency: 'CNY', balance: '99.22' }],
+          bonusWallets: [{ currency: 'CNY', balance: '0.00' }],
+        }
+      },
+    },
+  }
+  const warnings = []
+  const ctx = {
+    get(serviceName) { return services[serviceName] },
+    webServer: {
+      register(route) {
+        routes.push(route)
+        return () => { route.disposed = true }
+      },
+    },
+    logger: { warn: (...args) => warnings.push(args) },
+    effect(fn) { return fn() },
+  }
+  apply(ctx)
+  assert.equal(routes.length, 1)
+  assert.equal(routes[0].kind, 'exact')
+  assert.equal(routes[0].path, API_PATH)
+  assert.equal(routes[0].auth, 'required')
+  assert.equal(typeof routes[0].resource, 'function')
+
+  const meta = encodeURIComponent(JSON.stringify({
+    version: '0.3.0-rc.5',
+    locale: 'zh-CN',
+    timezoneOffsetSeconds: 28800,
+    authorization: 'must be discarded',
+  }))
+  const response = await routes[0].resource(new Request(`http://127.0.0.1:26869${API_PATH}?sessionId=s1&meta=${meta}`))
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type'), /application\/json/)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+  const body = await response.json()
+  assert.equal(body.status, 'ok')
+  assert.equal(body.kind, 'deepseek')
+  assert.equal(body.provider, 'deepseek-official')
+  assert.equal(body.selection.sessionId, 's1')
+  assert.equal(body.selection.source, 'default')
+  assert.equal(body.balances[0].amount, '99.22')
+  assert.equal(body.windows.length, 0)
+  assert.deepEqual(observedClientMeta, [{ version: '0.3.0-rc.5', locale: 'zh-CN', timezoneOffsetSeconds: 28800 }])
+  assert.equal(JSON.stringify(body).includes('must be discarded'), false)
+  assert.equal(warnings.length, 0)
+})
