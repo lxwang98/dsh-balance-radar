@@ -2,6 +2,8 @@
 
 **English** · [简体中文](./README.zh.md)
 
+**Current release: [v0.1.0 — first public release](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.0)** · [Changelog](./CHANGELOG.md)
+
 Balance Radar is a DeepSeek Harness (DSH) plugin that keeps the selected model's balance and subscription quota visible in the sidebar, directly above the account row.
 
 - **DeepSeek** → shows the account balance (plus any bonus/granted balance) returned by the official DSH account service.
@@ -20,7 +22,7 @@ The dock refreshes every 10 seconds while the DSH page is visible, when the page
 
 ## Install
 
-1. Clone this repository (or download a release archive) and keep the folder intact.
+1. Clone this repository (or download the [latest release archive](https://github.com/lxwang98/dsh-balance-radar/releases/latest)) and keep the folder intact.
 2. In DSH, open **Plugins** → the plugin manager's bundle installation, and install this folder as a **local bundle**:
 
    ```text

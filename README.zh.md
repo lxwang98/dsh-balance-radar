@@ -2,6 +2,8 @@
 
 [English](./README.md) · **简体中文**
 
+**当前版本：[v0.1.0 — 首个公开版本](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.0)** · [更新日志](./CHANGELOG.md)
+
 余额雷达是一个 DeepSeek Harness（DSH）插件：在侧边栏、账户行的正上方，持续显示当前所选模型的账户余额或订阅额度。
 
 - **DeepSeek**：通过 DSH 官方账户服务显示账户余额（以及赠送/授权余额）。
@@ -20,7 +22,7 @@
 
 ## 安装
 
-1. 克隆本仓库（或下载 Release 压缩包），保持目录完整。
+1. 克隆本仓库（或从[最新 Release](https://github.com/lxwang98/dsh-balance-radar/releases/latest) 下载压缩包），保持目录完整。
 2. 在 DSH 打开 **插件** → 插件管理器中的 bundle 本地安装，选择本目录：
 
    ```text
