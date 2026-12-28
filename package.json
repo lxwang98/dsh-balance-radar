@@ -1,7 +1,7 @@
 {
   "name": "dsh-balance-radar",
-  "version": "0.1.1",
-  "description": "A DeepSeek Harness sidebar plugin that keeps your DeepSeek balance and ChatGPT / Claude quota within sight.",
+  "version": "0.2.0",
+  "description": "A DeepSeek Harness sidebar plugin that keeps your DeepSeek balance, today's usage, and ChatGPT / Claude quota within sight.",
   "keywords": [
     "deepseek-harness",
     "dsh",

@@ -4,17 +4,20 @@ import {
   accountIdFromJwt,
   categoryForSeconds,
   classifyProvider,
+  deepSeekUsageDay,
   isClaudeOAuthAccessToken,
   looksLikeApiKey,
   normalizeChatGptUsage,
   normalizeClaudeUsage,
   normalizeCurrency,
   normalizeDeepSeekApiBalance,
+  normalizeDeepSeekDailyUsage,
   normalizeMoney,
   normalizeOpenCodeUsage,
   normalizeWallets,
   readClaudeVaultAccess,
   readOAuthGrant,
+  sumDecimalStrings,
   summarizeClaudeSpend,
   toResetIso,
 } from '../lib/core.js'
@@ -293,4 +296,184 @@ test('Claude account vault chooses the active account and never a malformed one'
   assert.equal(readClaudeVaultAccess({ ...vault, activeId: 'missing' }), null)
   assert.equal(readClaudeVaultAccess('{nope'), null)
   assert.equal(readClaudeVaultAccess({ accounts: [{ id: 'x', credential: { access: 'not-oauth' } }] }), null)
+})
+
+test('DeepSeek usage day uses local midnight and exposes the correct date', () => {
+  const now = 1_800_000_000_000
+  assert.deepEqual(deepSeekUsageDay(now, 28800), {
+    startSec: 1799942400,
+    endSec: 1800028800,
+    date: '2027-01-15',
+    timezoneOffsetSeconds: 28800,
+  })
+  // UTC+14 has already entered the next local day while UTC is still Jan 15.
+  assert.deepEqual(deepSeekUsageDay(now + 4 * 3600_000, 50400), {
+    startSec: 1800007200,
+    endSec: 1800093600,
+    date: '2027-01-16',
+    timezoneOffsetSeconds: 50400,
+  })
+  assert.deepEqual(deepSeekUsageDay(now, -18000), {
+    startSec: 1799989200,
+    endSec: 1800075600,
+    date: '2027-01-15',
+    timezoneOffsetSeconds: -18000,
+  })
+  // Missing or absurd offsets must not produce NaN/out-of-range API queries.
+  assert.equal(deepSeekUsageDay(now, 'bad').timezoneOffsetSeconds, 0)
+  assert.equal(deepSeekUsageDay(now, 999999).timezoneOffsetSeconds, 86400)
+})
+
+test('DeepSeek usage day follows DST boundaries when an IANA timezone is available', () => {
+  // US spring forward: 23-hour local day (05:00Z to 04:00Z next day).
+  assert.deepEqual(deepSeekUsageDay(Date.UTC(2027, 2, 14, 16), -14400, 'America/New_York'), {
+    startSec: 1805000400,
+    endSec: 1805083200,
+    date: '2027-03-14',
+    timezoneOffsetSeconds: -14400,
+  })
+  // US fall back: 25-hour local day.
+  assert.deepEqual(deepSeekUsageDay(Date.UTC(2027, 10, 7, 16), -18000, 'America/New_York'), {
+    startSec: 1825560000,
+    endSec: 1825650000,
+    date: '2027-11-07',
+    timezoneOffsetSeconds: -18000,
+  })
+  // Sydney enters DST overnight, and Kolkata has a half-hour offset.
+  assert.deepEqual(deepSeekUsageDay(Date.UTC(2027, 9, 3, 2), 39600, 'Australia/Sydney'), {
+    startSec: 1822485600,
+    endSec: 1822568400,
+    date: '2027-10-03',
+    timezoneOffsetSeconds: 39600,
+  })
+  assert.deepEqual(deepSeekUsageDay(Date.UTC(2027, 0, 15, 16), 19800, 'Asia/Kolkata'), {
+    startSec: 1799951400,
+    endSec: 1800037800,
+    date: '2027-01-15',
+    timezoneOffsetSeconds: 19800,
+  })
+  const now = 1_800_000_000_000
+  assert.deepEqual(deepSeekUsageDay(now, 28800, 'Not/AZone'), deepSeekUsageDay(now, 28800))
+})
+
+test('DeepSeek cost totals are summed as exact decimals', () => {
+  assert.equal(sumDecimalStrings(['0.10', '0.2', '1.000000015']), '1.300000015')
+  assert.equal(sumDecimalStrings(['0', '0.00', '0.000']), '0')
+  assert.equal(sumDecimalStrings(['5']), '5')
+  assert.equal(sumDecimalStrings(['0.005']), '0.005')
+  assert.equal(sumDecimalStrings([]), '0')
+  assert.equal(sumDecimalStrings(['1', 'bad']), null)
+})
+
+test('DeepSeek daily usage aggregates model series and strips identifying data', () => {
+  const day = deepSeekUsageDay(1_800_000_000_000, 28800)
+  const amountPayload = {
+    code: 0,
+    msg: '',
+    data: {
+      biz_code: 0,
+      biz_msg: '',
+      biz_data: {
+        start: day.startSec,
+        end: day.endSec,
+        bucket: '1d',
+        models: ['deepseek-flash'],
+        series: [
+          {
+            api_key: { id: 'key-secret-id', name: 'do-not-return-me' },
+            model: 'deepseek-flash',
+            buckets: [{
+              time: day.startSec,
+              usage: {
+                RESPONSE_TOKEN: 30,
+                REQUEST: 2,
+                PROMPT_CACHE_HIT_TOKEN: 10,
+                PROMPT_CACHE_MISS_TOKEN: 20,
+              },
+            }],
+          },
+          {
+            model: 'deepseek-reasoner',
+            buckets: [{ time: day.startSec + 3600, usage: { REQUEST: 3, RESPONSE_TOKEN: 4 } }],
+          },
+        ],
+        functions: [],
+        function_series: [{ buckets: [{ usage: { REQUEST: 1, RESPONSE_TOKEN: 5 } }] }],
+      },
+    },
+  }
+  const costPayload = {
+    code: 0,
+    msg: '',
+    data: {
+      biz_code: 0,
+      biz_msg: '',
+      biz_data: {
+        start: day.startSec,
+        end: day.endSec,
+        data: [
+          { currency: 'USD', series: [{ buckets: [{ time: day.startSec, cost: '0.00' }] }], function_series: [] },
+          {
+            currency: 'CNY',
+            series: [
+              { buckets: [{ time: day.startSec, cost: '0.15000001' }] },
+              { buckets: [{ time: day.startSec + 3600, cost: '0.2' }] },
+            ],
+            function_series: [{ buckets: [{ time: day.startSec + 7200, cost: '0.30' }] }],
+          },
+        ],
+      },
+    },
+  }
+  const normalized = normalizeDeepSeekDailyUsage(amountPayload, costPayload, { ...day, fallbackCurrency: 'USD' })
+  assert.deepEqual(normalized, {
+    status: 'ok',
+    date: '2027-01-15',
+    timezoneOffsetSeconds: 28800,
+    currency: 'CNY',
+    amount: '0.65000001',
+    tokens: 69,
+    requests: 6,
+  })
+  const serialized = JSON.stringify(normalized)
+  assert.equal(serialized.includes('key-secret-id'), false)
+  assert.equal(serialized.includes('do-not-return-me'), false)
+  assert.equal(serialized.includes('deepseek-reasoner'), false)
+})
+
+test('DeepSeek daily usage accepts a valid all-zero day and rejects inconsistent payloads', () => {
+  const now = 1_800_000_000_000
+  const day = deepSeekUsageDay(now, 28800)
+  const withBiz = (bizData) => ({ code: 0, data: { biz_code: 0, biz_data: bizData } })
+  const amount = withBiz({
+    start: day.startSec,
+    end: day.endSec,
+    series: [{ buckets: [{ time: day.startSec, usage: { RESPONSE_TOKEN: 0, REQUEST: 0 } }] }],
+    function_series: [],
+  })
+  const cost = withBiz({
+    start: day.startSec,
+    end: day.endSec,
+    data: [{ currency: 'CNY', series: [{ buckets: [{ time: day.startSec, cost: '0.00' }] }], function_series: [] }],
+  })
+  assert.deepEqual(normalizeDeepSeekDailyUsage(amount, cost, day), {
+    status: 'ok', date: '2027-01-15', timezoneOffsetSeconds: 28800,
+    currency: 'CNY', amount: '0', tokens: 0, requests: 0,
+  })
+  const invalid = { status: 'error', errorCode: 'invalid_response' }
+  assert.deepEqual(normalizeDeepSeekDailyUsage(null, cost, day), invalid)
+  assert.deepEqual(normalizeDeepSeekDailyUsage(amount, {}, day), invalid)
+  assert.deepEqual(normalizeDeepSeekDailyUsage(amount, cost, { ...day, startSec: 1 }), invalid)
+  const badToken = structuredClone(amount)
+  badToken.data.biz_data.series[0].buckets[0].usage.RESPONSE_TOKEN = -1
+  assert.deepEqual(normalizeDeepSeekDailyUsage(badToken, cost, day), invalid)
+  const fractionalToken = structuredClone(amount)
+  fractionalToken.data.biz_data.series[0].buckets[0].usage.RESPONSE_TOKEN = 1.5
+  assert.deepEqual(normalizeDeepSeekDailyUsage(fractionalToken, cost, day), invalid)
+  const fractionalRequest = structuredClone(amount)
+  fractionalRequest.data.biz_data.series[0].buckets[0].usage.REQUEST = '0.5'
+  assert.deepEqual(normalizeDeepSeekDailyUsage(fractionalRequest, cost, day), invalid)
+  const badCost = structuredClone(cost)
+  badCost.data.biz_data.data[0].series[0].buckets[0].cost = 'NaN'
+  assert.deepEqual(normalizeDeepSeekDailyUsage(amount, badCost, day), invalid)
 })

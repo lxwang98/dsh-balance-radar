@@ -2,6 +2,26 @@
 
 本项目采用[语义化版本](https://semver.org/lang/zh-CN/)。GitHub 上的正式版本见 [Releases](https://github.com/lxwang98/dsh-balance-radar/releases)。
 
+## [v0.2.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.2.0) — 2026-12-28
+
+### 新增
+
+- DeepSeek 侧边栏卡片在余额和赠送余额之外新增 **今日已用**；详情浮层同时显示今日金额、币种、token 数、请求数和“本地时间今日 00:00 起统计”的口径说明。
+- 今日用量由宿主端使用 DSH 已登录的官方 DeepSeek 账号登录态读取 Platform 用量汇总；不会把 API Key 或登录态交给浏览器，只返回脱敏后的汇总数字。API Key 名称、模型明细和其他身份字段不会出现在快照中。
+- 日界线按浏览器本地时区计算，并按 IANA 时区处理夏令时切换日（23/25 小时）；金额直接汇总接口返回的十进制费用字符串（用 BigInt 精确相加，不经过浮点数舍入），token 与请求数分别汇总模型序列和函数序列。
+- 今日用量是独立补充项：未登录官方账号时显示“—”并提示登录，请求失败或超时也只弱化该项提示，不隐藏正常余额；成功返回零消费时如实显示零，不误显示为“—”。
+- 今日用量请求复用 v0.1.1 的 VPN/网络变化自适应出站层与共享预算；ChatGPT、Claude、OpenCode Go 的额度和余额逻辑保持不变。
+
+### 验证
+
+- 自动化离线测试由 55 项增至 **67 项，全部通过**；新增今日用量的本地日界线、夏令时边界、跨日缓存隔离、精确十进制汇总、真实响应结构、隐私剥离、API Key 隔离、失败降级和界面格式化/无障碍摘要用例。
+- 在本机 DSH 官方 DeepSeek 账号上请求实际用量接口并用真实响应验证汇总结果；在 DSH 桌面界面中确认侧边栏卡片与详情浮层显示今日已用金额及 token/请求数。
+
+### 已知限制
+
+- 今日用量来自并非官方公开账单 API 的 Platform 用量接口，可能与服务端版本变化；金额仅供参考，以官方账单为准。
+- 仅使用按量 API Key、未登录官方账号时，余额仍可显示，但今日用量不可用。
+
 ## [v0.1.1](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.1.1) — 2026-12-25
 
 ### 修复
@@ -46,6 +66,10 @@
 - 不自动刷新 OAuth 令牌；令牌失效后需在 DSH 或对应插件中重新登录。
 
 ## English
+
+### v0.2.0 — 2026-12-28
+
+Today's usage update. The DeepSeek sidebar card now also shows **today's spend** alongside its balance and bonus wallets; the popover adds the amount, currency, token count, request count and a note that the period starts at 00:00 local time. The host reads Platform usage summaries with DSH's existing official DeepSeek sign-in, never sends the API key to that endpoint and exposes only stripped aggregate numbers to the browser. Local-day boundaries use the browser's IANA timezone, including 23/25-hour daylight-saving transition days; costs are summed exactly from decimal strings without floating-point rounding, and request/token totals cover both model and function series. Usage is supplementary: missing sign-in or a failed/time-out request only mutes that row, while a successfully returned zero renders as zero; a valid balance is never hidden. The requests reuse the v0.1.1 VPN/network-resilient transport and shared budget; ChatGPT, Claude and OpenCode Go balance/quota behaviour is unchanged. The offline suite grew from 55 to **67 passing tests** (local-day boundaries and DST transitions, cross-midnight cache isolation, exact decimals, real response shape, privacy stripping, API-key isolation, independent failure handling, UI formatting and accessible summary). The live response and desktop dock/popover were also verified with the official DeepSeek account on this machine. Today's usage uses an unofficial Platform usage endpoint for reference only; the official bill prevails, and an API key alone cannot access today's usage without the official account sign-in.
 
 ### v0.1.1 — 2026-12-25
 

@@ -35,6 +35,11 @@ window.__ModuleLoader__.load({
       close: '关闭',
       model: '当前模型',
       balance: '余额',
+      todaySpend: '今日已用',
+      todayUsageNote: '按本地时间的今日 00:00 起统计',
+      todayUsageNeedsLogin: '登录 DeepSeek 官方账号后可查看今日用量。',
+      todayUsageUnavailable: '今日用量暂时无法获取，不影响余额显示。',
+      todayUsageMeta: '{tokens} tokens · {requests} 次请求',
       quota: '额度',
       extraUsage: '额外用量',
       extraUsageOff: '额外用量未开启',
@@ -114,6 +119,11 @@ window.__ModuleLoader__.load({
       close: 'Close',
       model: 'Current model',
       balance: 'Balance',
+      todaySpend: 'Used today',
+      todayUsageNote: 'Since 00:00 today, local time',
+      todayUsageNeedsLogin: 'Sign in to a DeepSeek official account to see today’s usage.',
+      todayUsageUnavailable: 'Today’s usage is temporarily unavailable. Your balance is unaffected.',
+      todayUsageMeta: '{tokens} tokens · {requests} requests',
       quota: 'Quota',
       extraUsage: 'Extra usage',
       extraUsageOff: 'Extra usage is off',
@@ -314,6 +324,16 @@ window.__ModuleLoader__.load({
 .br-muted{font-size:11px;line-height:16px;color:var(--br-sub)}
 .br-empty-strong{font-size:17px;line-height:23px;font-weight:650}
 .br-bonus-line{font-size:11px;line-height:16px;color:var(--br-sub);margin-top:2px}
+.br-today-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;margin-top:3px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;line-height:15px;color:var(--br-sub)}
+.br-today-label{flex:none;white-space:nowrap}
+.br-today-value{font-weight:640;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-today-value--muted{font-weight:500;color:var(--br-sub)}
+.br-today-amount-row{display:flex;align-items:baseline;gap:7px;min-width:0}
+.br-today-amount{font-size:21px;line-height:28px;font-weight:680;letter-spacing:-.015em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.br-today-amount--muted{font-size:15px;line-height:23px;font-weight:520;color:var(--br-sub);letter-spacing:0}
+.br-today-currency{font-size:10.5px;line-height:15px;color:var(--br-sub);font-weight:500}
+.br-today-meta{font-size:11px;line-height:16px;color:var(--br-sub);margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.br-today-hint{font-size:10.5px;line-height:15px;color:var(--br-sub);margin-top:3px;overflow-wrap:anywhere}
 .br-window{padding:8px 0 7px}
 .br-window+.br-window{border-top:1px solid var(--dsw-alias-border-l1)}
 .br-window-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:5px}
@@ -379,12 +399,22 @@ window.__ModuleLoader__.load({
         || (typeof navigator !== 'undefined' && navigator.language) || 'en'
     }
 
+    function browserTimeZone() {
+      try {
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+        return typeof timeZone === 'string' && timeZone ? timeZone : null
+      } catch {
+        return null
+      }
+    }
+
     function clientMetaFor(ctx) {
+      const timeZone = browserTimeZone()
       try {
         const accountUi = readService(ctx, 'accountUi')
         if (accountUi && typeof accountUi.clientMetadata === 'function') {
           const meta = accountUi.clientMetadata(localeTag(ctx))
-          if (meta && typeof meta === 'object') return meta
+          if (meta && typeof meta === 'object') return timeZone ? { ...meta, timeZone } : meta
         }
       } catch {
         // Use a valid fallback below.
@@ -393,6 +423,7 @@ window.__ModuleLoader__.load({
         version: '0.0.0',
         locale: (typeof navigator !== 'undefined' && navigator.language) || 'en',
         timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
+        ...(timeZone ? { timeZone } : {}),
       }
     }
 
@@ -741,6 +772,37 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function formatUsageCount(value, tag) {
+      const numeric = Number(value)
+      if (!Number.isFinite(numeric)) return String(value)
+      try {
+        return new Intl.NumberFormat(tag || 'en', {
+          notation: 'compact',
+          maximumFractionDigits: 1,
+        }).format(numeric)
+      } catch {
+        return String(value)
+      }
+    }
+
+    function todayUsageText(snapshot, t, tag) {
+      const usage = snapshot?.todayUsage
+      if (!usage || usage.status !== 'ok') return '—'
+      return formatMoney(usage.amount, usage.currency, tag)
+    }
+
+    function todayUsageHint(usage, t) {
+      return usage?.errorCode === 'no_credentials' ? t('todayUsageNeedsLogin') : t('todayUsageUnavailable')
+    }
+
+    function todayUsageMeta(usage, t, tag) {
+      if (!usage || usage.status !== 'ok') return ''
+      return t('todayUsageMeta', {
+        tokens: formatUsageCount(usage.tokens, tag),
+        requests: formatUsageCount(usage.requests, tag),
+      })
+    }
+
     function percent(value) {
       if (typeof value !== 'number' || !Number.isFinite(value)) return 0
       return Math.max(0, Math.min(100, Math.round(value)))
@@ -859,6 +921,9 @@ window.__ModuleLoader__.load({
       } else if (snapshot.kind === 'chatgpt' && snapshot.credits?.hasCredits === false) {
         pieces.push(t('noCredits'))
       }
+      if (snapshot.kind === 'deepseek') {
+        pieces.push(t('todaySpend') + ' ' + todayUsageText(snapshot, t, tag))
+      }
       for (const window of topWindows(snapshot)) {
         pieces.push(windowLabel(window, t) + ' ' + t('remaining', { percent: percent(window.remainingPercent) }))
       }
@@ -968,6 +1033,16 @@ window.__ModuleLoader__.load({
       const creditsNote = quotaFirst && snapshot.kind === 'chatgpt' && snapshot.credits?.hasCredits === false
         ? h('div', { className: 'br-card-hint' }, t('noCredits'))
         : null
+      const usage = snapshot.todayUsage
+      const todayUsageRow = snapshot.kind === 'deepseek'
+        ? h('div', {
+          className: 'br-today-row',
+          title: usage?.status === 'ok' ? t('todayUsageNote') : todayUsageHint(usage, t),
+        },
+        h('span', { className: 'br-today-label' }, t('todaySpend')),
+        h('span', { className: 'br-today-value' + (usage?.status === 'ok' ? '' : ' br-today-value--muted') },
+          todayUsageText(snapshot, t, tag)))
+        : null
       return h('button', {
         ref: buttonRef,
         type: 'button',
@@ -981,6 +1056,7 @@ window.__ModuleLoader__.load({
       h(CardTop, { snapshot, stateError, t, kind, open }),
       quotaFirst ? quotaBlock : balanceRow,
       quotaFirst ? null : extras ? h('div', { className: 'br-bonus' }, extras) : null,
+      todayUsageRow,
       quotaFirst ? creditsNote : quotaBlock,
       snapshot.accountAvailable === false
         ? h('div', { className: 'br-card-hint' }, t('accountUnavailable'))
@@ -1088,6 +1164,19 @@ window.__ModuleLoader__.load({
         h('div', { className: 'br-extra-row' }, h('b', null, value)))
     }
 
+    function TodayUsage({ usage, t, tag }) {
+      const ok = usage?.status === 'ok'
+      return h('section', { className: 'br-section' },
+        h('div', { className: 'br-section-head' },
+          h('span', { className: 'br-section-title' }, t('todaySpend'))),
+        h('div', { className: 'br-today-amount-row' },
+          h('span', { className: 'br-today-amount' + (ok ? '' : ' br-today-amount--muted') },
+            ok ? formatMoney(usage.amount, usage.currency, tag) : '—'),
+          ok ? h('span', { className: 'br-today-currency' }, usage.currency) : null),
+        ok ? h('div', { className: 'br-today-meta' }, todayUsageMeta(usage, t, tag)) : null,
+        h('div', { className: 'br-today-hint' }, ok ? t('todayUsageNote') : todayUsageHint(usage, t)))
+    }
+
     function PopoverContent({ snapshot, state, t, tag, open, anchor, anchorRef, dialogRef, closeBtnRef, closePanel, refresh, onDialogKeyDown }) {
       const kind = snapshot?.kind || 'other'
       const errorCode = state.error || (snapshot && snapshot.status !== 'ok' ? (snapshot.errorCode || 'errUnknown') : null)
@@ -1174,6 +1263,9 @@ window.__ModuleLoader__.load({
           } else {
             children.push(balanceSection)
             if (quotaSection) children.push(quotaSection)
+          }
+          if (snapshot.kind === 'deepseek') {
+            children.push(h(TodayUsage, { key: 'today-usage', usage: snapshot.todayUsage, t, tag }))
           }
           if (snapshot.spend) children.push(h(ExtraUsage, { key: 'extra', spend: snapshot.spend, t, tag }))
         }
@@ -1368,6 +1460,8 @@ window.__ModuleLoader__.load({
       summaryAria,
       applySnapshotResult,
       isRetryableSnapshot,
+      todayUsageText,
+      todayUsageMeta,
     }
     exports.inject = ['slots', 'locale']
     exports.apply = apply

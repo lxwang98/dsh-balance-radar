@@ -80,6 +80,7 @@ export function apply(ctx) {
         bonusBalances: [],
         credits: null,
         spend: null,
+        todayUsage: null,
         fetchedAt: Date.now(),
       }, {
         status: 500,

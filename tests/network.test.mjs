@@ -143,6 +143,7 @@ test('normal DSH fetch is used first and the transport stays direct when it work
   const transport = createNetworkTransport({
     fetchImpl: async () => { normalCalls += 1; return reply('normal') },
     env: {},
+    platform: 'linux',
     systemProxyCacheMs: 0,
     loadUndici: async () => undici.module,
   })
@@ -251,6 +252,7 @@ test('overall timeout is shared across attempts and a hung normal fetch still le
       }, { once: true })
     }),
     env: { HTTPS_PROXY: 'http://127.0.0.1:18888' },
+    platform: 'linux',
     loadUndici: async () => undici.module,
   })
   const started = Date.now()
@@ -266,6 +268,7 @@ test('all routes failing returns a compact error without throwing', async () => 
   const transport = createNetworkTransport({
     fetchImpl: async () => { throw new TypeError('fetch failed') },
     env: {},
+    platform: 'linux',
     loadUndici: async () => undici.module,
   })
   const result = await transport.request('https://api.deepseek.com/user/balance', {}, 500)

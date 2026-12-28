@@ -15,7 +15,7 @@ async function readJson(relativePath) {
 test('bundle manifest has a loadable host, client, patch, icon, locales and docs', async () => {
   const pkg = await readJson('package.json')
   assert.equal(pkg.name, 'dsh-balance-radar')
-  assert.equal(pkg.version, '0.1.1')
+  assert.equal(pkg.version, '0.2.0')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, 'index.js')
   assert.equal(pkg.exports['.'], './index.js')
@@ -280,6 +280,32 @@ test('quota-only accounts lead with quota and expose no live label while loading
   assert.match(aria, /remaining/)
   assert.equal(aria.includes('—'), false)
   assert.equal(aria.includes('balance'), false)
+})
+
+test('DeepSeek today usage formats successful totals and degrades without claiming zero', async () => {
+  const client = await getClientExports()
+  const { todayUsageText, todayUsageMeta, summaryAria } = client.__test
+  const t = (key, values) => key === 'todayUsageMeta' ? values.tokens + ' / ' + values.requests : key
+  const usage = { status: 'ok', amount: '2.22059172', currency: 'CNY', tokens: 59208444, requests: 182 }
+  const deepseek = {
+    status: 'ok', kind: 'deepseek', balances: [{ amount: '97.69', currency: 'CNY' }], windows: [], todayUsage: usage,
+  }
+
+  assert.match(todayUsageText(deepseek, t, 'en'), /2\.22/)
+  assert.match(todayUsageText({ todayUsage: { ...usage, amount: '0', currency: 'CNY' } }, t, 'en'), /0\.00/)
+  assert.equal(todayUsageText({ ...deepseek, todayUsage: { status: 'error', errorCode: 'timeout' } }, t, 'en'), '—')
+  assert.equal(todayUsageText({ ...deepseek, todayUsage: { status: 'unavailable', errorCode: 'no_credentials' } }, t, 'en'), '—')
+  assert.equal(todayUsageText({ ...deepseek, todayUsage: null }, t, 'en'), '—')
+
+  const meta = todayUsageMeta(usage, t, 'en')
+  assert.match(meta, /59\.2M/)
+  assert.match(meta, /182/)
+  assert.equal(todayUsageMeta({ ...usage, status: 'error' }, t, 'en'), '')
+
+  assert.match(summaryAria(deepseek, { error: null }, t, 'en'), /todaySpend.*2\.22/)
+  assert.match(summaryAria({ ...deepseek, todayUsage: { status: 'error' } }, { error: null }, t, 'en'), /todaySpend —/)
+  const claude = { status: 'ok', kind: 'claude', balances: [], windows: [{ category: 'five_hour', remainingPercent: 80 }] }
+  assert.equal(summaryAria(claude, { error: null }, t, 'en').includes('todaySpend'), false)
 })
 
 test('transient refresh failures keep the last good reading; auth and schema errors do not', async () => {

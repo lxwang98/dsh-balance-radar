@@ -4,6 +4,7 @@ import {
   CHATGPT_USAGE_URL,
   CLAUDE_USAGE_URL,
   DEEPSEEK_API_BALANCE_URL,
+  DEEPSEEK_USAGE_BASE_URL,
   OPENCODE_USAGE_URL,
 } from '../lib/core.js'
 import {
@@ -158,6 +159,8 @@ test('DeepSeek uses the official account balance without any other network call'
   assert.deepEqual(snapshot.windows, [])
   assert.equal(snapshot.credits, null)
   assert.equal(snapshot.spend, null)
+  assert.equal(snapshot.todayUsage.status, 'unavailable')
+  assert.equal(snapshot.todayUsage.errorCode, 'no_credentials')
   assert.equal(snapshot.schemaVersion, 1)
 })
 
@@ -520,9 +523,10 @@ test('all non-secret snapshot fields are always present for the browser', async 
     agentDefaultModel: defaultSelection('openai-codex', 'gpt-5.4'),
   }))
   const snapshot = await service.readSnapshot({})
-  for (const key of ['schemaVersion', 'provider', 'kind', 'plan', 'windows', 'balances', 'bonusBalances', 'credits', 'spend', 'errorCode', 'fetchedAt']) {
+  for (const key of ['schemaVersion', 'provider', 'kind', 'plan', 'windows', 'balances', 'bonusBalances', 'credits', 'spend', 'todayUsage', 'errorCode', 'fetchedAt']) {
     assert.ok(Object.hasOwn(snapshot, key), `missing snapshot key: ${key}`)
   }
+  assert.equal(snapshot.todayUsage, null)
   assert.equal(snapshot.status, 'unavailable')
   assert.equal(snapshot.fetchedAt, NOW)
 })
@@ -618,4 +622,315 @@ test('provider requests go through the injected outbound transport with the rema
   assert.equal(calls[0].init.headers.Authorization, 'Bearer sk-outbound-test')
   assert.ok(calls[0].budgetMs > 0 && calls[0].budgetMs <= 800)
   assert.equal(JSON.stringify(snapshot).includes('sk-outbound-test'), false)
+})
+
+test("DeepSeek official login reads today's usage alongside balance with privacy-safe headers", async () => {
+  const platformToken = 'dsh-platform-session-XYZZY'
+  const apiKey = 'sk-deepseek-private-ABCDEF'
+  const start = 1799942400
+  const end = 1800028800
+  const calls = []
+  const creds = credentials({
+    refs: { DEEPSEEK_API_KEY: apiKey },
+    records: {
+      'deepseek-account-platform/default': {
+        kind: 'grant',
+        payload: { version: 1, token: platformToken, issuer: 'https://platform.deepseek.com' },
+      },
+    },
+  })
+  const service = createBalanceService(baseOptions({
+    credentials: creds,
+    getDeepSeekAccount: () => ({
+      async getBalance() {
+        return {
+          status: 'ready',
+          value: [{ currency: 'CNY', balance: '97.50' }],
+          bonusWallets: [{ currency: 'CNY', balance: '0.00' }],
+        }
+      },
+    }),
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init })
+      if (url.includes('/by_api_key/amount?')) {
+        return json({
+          code: 0,
+          msg: '',
+          data: {
+            biz_code: 0,
+            biz_msg: '',
+            biz_data: {
+              start, end, bucket: '1d',
+              series: [{
+                api_key: { id: 'do-not-return-this-id', name: 'private-key-name' },
+                buckets: [{ time: start, usage: { RESPONSE_TOKEN: 12_846_336, REQUEST: 75, PROMPT_CACHE_HIT_TOKEN: 0 } }],
+              }],
+              function_series: [],
+            },
+          },
+        })
+      }
+      return json({
+        code: 0,
+        msg: '',
+        data: {
+          biz_code: 0,
+          biz_msg: '',
+          biz_data: {
+            start, end,
+            data: [{ currency: 'CNY', series: [{ buckets: [{ time: start, cost: '1.55861256' }] }], function_series: [] }],
+          },
+        },
+      })
+    },
+  }))
+  const clientMeta = { version: '0.3.0-rc.5', locale: 'zh-CN', timezoneOffsetSeconds: 28800 }
+  const snapshot = await service.readSnapshot({ sessionId: 's1', clientMeta })
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.kind, 'deepseek')
+  assert.deepEqual(snapshot.balances, [{ currency: 'CNY', amount: '97.50', role: 'balance' }])
+  assert.deepEqual(snapshot.todayUsage, {
+    status: 'ok',
+    date: '2027-01-15',
+    timezoneOffsetSeconds: 28800,
+    currency: 'CNY',
+    amount: '1.55861256',
+    tokens: 12_846_336,
+    requests: 75,
+    fetchedAt: NOW,
+  })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls.map((call) => new URL(call.url).pathname).sort(), [
+    '/api/v0/usage/by_api_key/amount',
+    '/api/v0/usage/by_api_key/cost',
+  ])
+  for (const call of calls) {
+    const url = new URL(call.url)
+    assert.equal(url.searchParams.get('start'), String(start))
+    assert.equal(url.searchParams.get('end'), String(end))
+    assert.equal(url.searchParams.get('tz'), '28800')
+    assert.equal(call.init.headers['x-dsh-auth-token'], platformToken)
+    assert.equal(call.init.headers['x-client-platform'], 'desktop-win')
+    assert.equal(call.init.headers['x-client-bundle-id'], '')
+    assert.equal(call.init.headers['x-client-version'], '0.3.0-rc.5')
+    assert.equal(call.init.headers['x-client-locale'], 'zh_CN')
+    assert.equal(call.init.headers['x-client-timezone-offset'], '28800')
+    assert.equal(call.init.headers.Authorization, undefined, 'API key must not be sent to the Platform usage API')
+  }
+  for (const call of calls) assert.ok(call.url.startsWith(DEEPSEEK_USAGE_BASE_URL + '/by_api_key/'))
+  const serialized = JSON.stringify(snapshot)
+  assert.equal(serialized.includes(platformToken), false)
+  assert.equal(serialized.includes(apiKey), false)
+  assert.equal(serialized.includes('do-not-return-this-id'), false)
+  assert.equal(serialized.includes('private-key-name'), false)
+
+  await service.readSnapshot({ sessionId: 's1', clientMeta })
+  assert.equal(calls.length, 2, 'today usage participates in the normal short snapshot cache')
+  await service.readSnapshot({ sessionId: 's1', clientMeta, force: true })
+  assert.equal(calls.length, 4, 'force refreshes usage and balance together')
+})
+
+test("DeepSeek usage failures stay inside todayUsage and never hide a valid balance", async () => {
+  const platformToken = 'dsh-platform-session-secret'
+  const start = 1799942400
+  const end = 1800028800
+  const creds = credentials({
+    records: {
+      'deepseek-account-platform/default': { kind: 'grant', payload: { version: 1, token: platformToken } },
+    },
+  })
+  const service = createBalanceService(baseOptions({
+    credentials: creds,
+    getDeepSeekAccount: () => ({
+      async getBalance() {
+        return { status: 'ready', value: [{ currency: 'CNY', balance: '88.00' }], bonusWallets: [] }
+      },
+    }),
+    fetchImpl: async (url) => {
+      if (url.includes('/by_api_key/amount?')) {
+        return json({ code: 0, data: { biz_code: 0, biz_data: { start, end, series: [], function_series: [] } } })
+      }
+      return json({ message: 'temporarily unavailable' }, 503)
+    },
+  }))
+  const snapshot = await service.readSnapshot({
+    clientMeta: { version: '0.3.0-rc.5', locale: 'zh-CN', timezoneOffsetSeconds: 28800 },
+  })
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.balances[0].amount, '88.00')
+  assert.deepEqual(snapshot.todayUsage, {
+    status: 'error', errorCode: 'http_error', httpStatus: 503, fetchedAt: NOW,
+  })
+  assert.equal(snapshot.errorCode, null)
+  assert.equal(JSON.stringify(snapshot).includes(platformToken), false)
+
+  const invalidService = createBalanceService(baseOptions({
+    credentials: creds,
+    getDeepSeekAccount: () => ({
+      async getBalance() {
+        return { status: 'ready', value: [{ currency: 'CNY', balance: '66.00' }], bonusWallets: [] }
+      },
+    }),
+    fetchImpl: async (url) => json({ code: 0, data: { biz_code: 0, biz_data: {
+      start: 1, end: 2, series: [], function_series: [], data: [],
+    } } }),
+  }))
+  const invalid = await invalidService.readSnapshot({
+    clientMeta: { version: '0.3.0-rc.5', locale: 'zh-CN', timezoneOffsetSeconds: 28800 },
+  })
+  assert.equal(invalid.status, 'ok')
+  assert.equal(invalid.balances[0].amount, '66.00')
+  assert.equal(invalid.todayUsage.status, 'error')
+  assert.equal(invalid.todayUsage.errorCode, 'invalid_response')
+})
+
+test('sanitizeClientMeta keeps only a bounded optional IANA timezone hint', () => {
+  assert.deepEqual(sanitizeClientMeta({
+    version: ' 0.2.0 ',
+    locale: 'zh-CN',
+    timezoneOffsetSeconds: 28800,
+    timeZone: '  Asia/Shanghai  ',
+  }, () => NOW), {
+    version: '0.2.0',
+    locale: 'zh-CN',
+    timezoneOffsetSeconds: 28800,
+    timeZone: 'Asia/Shanghai',
+  })
+  assert.equal('timeZone' in sanitizeClientMeta({ timeZone: 42 }, () => NOW), false)
+  assert.equal('timeZone' in sanitizeClientMeta({ timeZone: '   ' }, () => NOW), false)
+  assert.equal(sanitizeClientMeta({ timeZone: 'x'.repeat(100) }, () => NOW).timeZone.length, 64)
+})
+
+test('DeepSeek official usage requests DST-aware local-day bounds from the browser timezone', async () => {
+  const dayNow = Date.UTC(2026, 2, 8, 16)
+  const start = 1772946000
+  const end = 1773028800
+  const calls = []
+  const service = createBalanceService(baseOptions({
+    now: () => dayNow,
+    credentials: credentials({
+      records: {
+        'deepseek-account-platform/default': { kind: 'grant', payload: { version: 1, token: 'dsh-dst-secret' } },
+      },
+    }),
+    getDeepSeekAccount: () => ({
+      async getBalance() {
+        return { status: 'ready', value: [{ currency: 'CNY', balance: '50.00' }], bonusWallets: [] }
+      },
+    }),
+    fetchImpl: async (url) => {
+      const parsed = new URL(url)
+      calls.push(parsed)
+      if (parsed.pathname.endsWith('/amount')) {
+        return json({ code: 0, data: { biz_code: 0, biz_data: { start, end, series: [], function_series: [] } } })
+      }
+      return json({ code: 0, data: { biz_code: 0, biz_data: { start, end, data: [] } } })
+    },
+  }))
+  const snapshot = await service.readSnapshot({
+    clientMeta: {
+      version: '0.2.0', locale: 'en-US', timezoneOffsetSeconds: -14400, timeZone: 'America/New_York',
+    },
+  })
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(snapshot.todayUsage, {
+    status: 'ok', date: '2026-03-08', timezoneOffsetSeconds: -14400,
+    currency: 'CNY', amount: '0', tokens: 0, requests: 0, fetchedAt: dayNow,
+  })
+  assert.equal(calls.length, 2)
+  for (const url of calls) {
+    assert.equal(url.searchParams.get('start'), String(start))
+    assert.equal(url.searchParams.get('end'), String(end))
+    assert.equal(url.searchParams.get('tz'), '-14400')
+  }
+})
+
+test('DeepSeek API-key fallback balance is never combined with official-account usage', async () => {
+  const apiKey = 'sk-fallback-private-ABCDEF'
+  const platformToken = 'dsh-official-unused-XYZZY'
+  const urls = []
+  const service = createBalanceService(baseOptions({
+    credentials: credentials({
+      refs: { DEEPSEEK_API_KEY: apiKey },
+      records: {
+        'deepseek-account-platform/default': { kind: 'grant', payload: { version: 1, token: platformToken } },
+      },
+    }),
+    getDeepSeekAccount: () => ({ getBalance: async () => ({ status: 'failed' }) }),
+    fetchImpl: async (url) => {
+      urls.push(url)
+      return json({ balance_infos: [{ currency: 'CNY', total_balance: '12.34' }] })
+    },
+  }))
+  const snapshot = await service.readSnapshot({})
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.balances[0].amount, '12.34')
+  assert.equal(snapshot.todayUsage.status, 'unavailable')
+  assert.equal(snapshot.todayUsage.errorCode, 'service_unavailable')
+  assert.deepEqual(urls, [DEEPSEEK_API_BALANCE_URL])
+  assert.equal(JSON.stringify(snapshot).includes(apiKey), false)
+  assert.equal(JSON.stringify(snapshot).includes(platformToken), false)
+})
+
+test('DeepSeek snapshot cache is scoped to the local day across midnight', async () => {
+  let current = NOW
+  const calls = []
+  const service = createBalanceService(baseOptions({
+    now: () => current,
+    cacheTtlMs: 24 * 60 * 60 * 1000,
+    credentials: credentials({
+      records: {
+        'deepseek-account-platform/default': { kind: 'grant', payload: { version: 1, token: 'dsh-midnight-secret' } },
+      },
+    }),
+    getDeepSeekAccount: () => ({
+      async getBalance() {
+        return { status: 'ready', value: [{ currency: 'CNY', balance: '50.00' }], bonusWallets: [] }
+      },
+    }),
+    fetchImpl: async (url) => {
+      const parsed = new URL(url)
+      calls.push(parsed)
+      const start = Number(parsed.searchParams.get('start'))
+      const end = Number(parsed.searchParams.get('end'))
+      if (parsed.pathname.endsWith('/amount')) {
+        return json({ code: 0, data: { biz_code: 0, biz_data: { start, end, series: [], function_series: [] } } })
+      }
+      return json({
+        code: 0,
+        data: {
+          biz_code: 0,
+          biz_data: {
+            start, end,
+            data: [{ currency: 'CNY', series: [{ buckets: [{ time: start, cost: '0.10' }] }], function_series: [] }],
+          },
+        },
+      })
+    },
+  }))
+  const clientMeta = {
+    version: '0.2.0', locale: 'zh-CN', timezoneOffsetSeconds: 28800, timeZone: 'Asia/Shanghai',
+  }
+  const first = await service.readSnapshot({ clientMeta })
+  assert.equal(first.todayUsage.status, 'ok')
+  assert.equal(first.todayUsage.date, '2027-01-15')
+  assert.equal(calls.length, 2)
+  const cached = await service.readSnapshot({ clientMeta })
+  assert.equal(cached.fetchedAt, first.fetchedAt)
+  assert.equal(calls.length, 2)
+
+  // 2027-01-15 16:00 UTC is exactly 2027-01-16 00:00 in Shanghai.
+  current += 8 * 60 * 60 * 1000
+  const nextDay = await service.readSnapshot({ clientMeta })
+  assert.equal(nextDay.status, 'ok')
+  assert.equal(nextDay.todayUsage.status, 'ok')
+  assert.equal(nextDay.todayUsage.date, '2027-01-16')
+  assert.equal(nextDay.todayUsage.amount, '0.1')
+  assert.equal(nextDay.todayUsage.fetchedAt, current)
+  assert.equal(calls.length, 4)
+  for (const url of calls.slice(2)) {
+    assert.equal(url.searchParams.get('start'), '1800028800')
+    assert.equal(url.searchParams.get('end'), '1800115200')
+    assert.equal(url.searchParams.get('tz'), '28800')
+  }
 })
