@@ -2,6 +2,28 @@
 
 本项目采用[语义化版本](https://semver.org/lang/zh-CN/)。GitHub 上的正式版本见 [Releases](https://github.com/lxwang98/dsh-balance-radar/releases)。
 
+## [v0.4.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.4.0) — 2026-12-29
+
+### 新增
+
+- **无需短信套餐的邮箱提醒**：新增通过使用者自己的 SMTP 邮箱直接发送低余额邮件，支持 QQ 邮箱（`smtp.qq.com`，常用 465 + SSL/TLS，使用授权码而非 QQ 登录密码）和高校／单位邮箱（自定义 SMTP 主机、端口与加密方式）。支持隐式 SSL/TLS 与 STARTTLS，始终验证服务器证书，不提供明文回退。
+- **PushPlus 微信 / QQ 低余额推送**：在原有阿里云短信和邮箱之外，可以选择使用 PushPlus；三种渠道可单独启用，也可同时启用。PushPlus 只需填写 token、选择微信或 QQ 渠道，无需手机号或阿里云短信凭证。
+- 设置对话框新增邮箱地址、SMTP 主机、端口、加密方式、发件用户名、授权码或密码，以及 PushPlus 开关、渠道、token 和两种渠道各自的“发送测试”按钮。切换 SSL/TLS 与 STARTTLS 时，若端口仍是上一方式的默认值，会自动在 465 与 587 之间切换。邮箱提醒只显示脱敏地址；SMTP 密码、授权码与 PushPlus token 保存后不回显。
+- 邮件包含供应商、余额、币种和阈值，使用 UTF-8 MIME 编码，不发送 HTML；PushPlus 正文为纯文本，标题同时包含关键金额。测试邮件、测试推送和真实低余额提醒共用已保存的配置。
+- 每个供应商、币种和渠道分别记录“跌破阈值”状态与 10 分钟失败重试。多个渠道同时启用时，一个失败不会阻止其他渠道；修改某类配置只重置该渠道的状态。余额读取仍不受通知失败影响。
+- 邮箱、短信与 PushPlus 配置保存在 DSH 凭据库的 `BALANCE_RADAR_SMS_CONFIG` 中，提醒状态文件只保存接收者短哈希和脱敏的发送结果，不保存邮箱地址、SMTP 密码、手机号、AccessKey、PushPlus token 或通知正文。
+
+### 验证
+
+- 自动化离线测试由 73 项增至 **93 项，全部通过**；新增 SMTP 地址与端口校验、UTF-8 MIME 编码、隐式 TLS + AUTH PLAIN、STARTTLS + AUTH LOGIN、自签证书拒绝、认证与收件人错误、超时、原始连接错误的分类，以及邮箱通道的脱敏、测试邮件、只提醒一次、回升重置、失败重试、与短信和 PushPlus 并行独立发送、配置重置等用例。SMTP 测试连接只访问本机自签证书模拟服务器；全部测试不发出真实邮件、短信或推送。
+- 在本机 DSH **0.4.0-rc.1** 桌面界面重新加载后，确认余额卡片、今日已用和低余额提醒设置界面可用，设置对话框含 QQ 邮箱／高校邮箱、阿里云短信与 PushPlus 微信／QQ 三组控件，未配置时显示未设置状态。真实邮件、短信和 PushPlus 送达未实测：本机没有使用者提供的可用 SMTP、阿里云或 PushPlus 凭据；实际送达取决于使用者自己的账号与配置。
+
+### 已知限制
+
+- QQ 邮箱需在邮箱网页设置中开启 SMTP 并取得授权码，不是 QQ 登录密码。高校邮箱的 SMTP 主机、端口、加密方式和密码规则以学校邮箱服务说明为准；部分学校要求校内网络、应用专用密码或禁止第三方 SMTP。
+- 邮箱发送直接连接你配置的 SMTP 服务器，使用独立的有界超时，不走短信和 PushPlus 所用的 HTTP 代理回退层。PushPlus 是可选第三方服务；其账号、实名、免费额度、频率限制、渠道绑定与展示规则由 PushPlus 决定。接口返回成功只代表请求被接受，不代表设备一定展示。
+- 阈值仍按返回余额的数值比较，不做汇率换算；DSH 关闭后不会继续检查。阿里云短信的签名、模板和手机号限制不变。
+
 ## [v0.3.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.3.0) — 2026-12-29
 
 ### 新增
@@ -86,6 +108,10 @@
 - 不自动刷新 OAuth 令牌；令牌失效后需在 DSH 或对应插件中重新登录。
 
 ## English
+
+### v0.4.0 — 2026-12-29
+
+Low-balance alerts now offer a free email option alongside Aliyun SMS and PushPlus WeChat / QQ delivery. The email channel sends directly through the user's own SMTP server: QQ Mail (`smtp.qq.com`, usually port 465 with SSL/TLS and an authorization code rather than the QQ login password) or a university mailbox with its own host, port and encryption setting. It supports implicit SSL/TLS and STARTTLS, verifies TLS certificates and has no plaintext fallback. The dialog offers separate email, SMS and PushPlus controls and test buttons; switching encryption between SSL/TLS and STARTTLS automatically moves an untouched default port between 465 and 587. Email addresses are masked and SMTP passwords, authorization codes and PushPlus tokens are never echoed back. Messages are UTF-8 plain-text MIME containing the provider, balance, currency and threshold. PushPlus posts plain text over HTTPS and repeats the key amounts in the title. Each provider, currency and channel tracks its own below-threshold episode and 10-minute retry, so failures and settings changes remain independent. Settings live in DSH's credential store and the state file stores only a short recipient hash and sanitised delivery status, never credentials, addresses or message bodies. The offline suite grew from 73 to **93 passing tests** and covers SMTP helpers, MIME, implicit TLS with AUTH PLAIN, STARTTLS with AUTH LOGIN, certificate rejection, server rejection, timeouts, raw socket error classification, email credential masking, test mail, one-time/re-arm delivery, retries and independent email/SMS/PushPlus dispatch. SMTP tests use a local self-signed test server; no real email, SMS or push is sent. The updated plugin was reloaded and its balance, card, details and alert settings dialog checked in DSH 0.4.0-rc.1. Real mail, SMS and PushPlus delivery were not live-tested because no usable SMTP, Aliyun or PushPlus credentials were supplied; delivery depends on the user's own accounts and settings.
 
 ### v0.3.0 — 2026-12-29
 

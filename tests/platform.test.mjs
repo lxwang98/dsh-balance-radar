@@ -15,7 +15,7 @@ async function readJson(relativePath) {
 test('bundle manifest has a loadable host, client, patch, icon, locales and docs', async () => {
   const pkg = await readJson('package.json')
   assert.equal(pkg.name, 'dsh-balance-radar')
-  assert.equal(pkg.version, '0.3.0')
+  assert.equal(pkg.version, '0.4.0')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, 'index.js')
   assert.equal(pkg.exports['.'], './index.js')
@@ -309,6 +309,71 @@ test('DeepSeek today usage formats successful totals and degrades without claimi
   assert.equal(summaryAria(claude, { error: null }, t, 'en').includes('todaySpend'), false)
 })
 
+test('client alert helpers describe PushPlus-only, combined, incomplete and rejected delivery states', async () => {
+  const client = await getClientExports()
+  const { smsMissingText, smsSummaryText, smsDeliveryText, smsErrorText, nextSmtpEncryptionState } = client.__test
+  const t = (key, values) => values ? key + JSON.stringify(values) : key
+  const push = (channel = 'wechat') => ({ enabled: true, configured: true, ready: true, channel, missing: [] })
+  const alerts = (extra = {}) => ({
+    configured: true, enabled: true, ready: true, smsReady: true, threshold: '5.00',
+    phoneMasked: '138****0001', missing: [], push: null, lastDelivery: null, ...extra,
+  })
+
+  assert.equal(smsSummaryText(null, t, 'zh-CN'), 'smsNotLoaded')
+  assert.equal(smsSummaryText({ configured: false }, t, 'zh-CN'), 'smsNotSet')
+  assert.equal(smsSummaryText(alerts({ enabled: false }), t, 'zh-CN'), 'smsOff')
+  assert.match(smsSummaryText(alerts(), t, 'zh-CN'), /^smsReady/)
+  const pushOnly = smsSummaryText(alerts({
+    smsReady: false, ready: true, push: push('wechat'), missing: ['phone'],
+  }), t, 'zh-CN')
+  assert.match(pushOnly, /^alertsReady/)
+  assert.match(pushOnly, /pushWechatSummary/)
+  assert.equal(pushOnly.includes('smsChannelSummary'), false)
+  const combined = smsSummaryText(alerts({ push: push('qq') }), t, 'zh-CN')
+  assert.match(combined, /alertsReady/)
+  assert.match(combined, /smsChannelSummary/)
+  assert.match(combined, /pushQqSummary/)
+  const incomplete = smsSummaryText(alerts({
+    ready: false, smsReady: false, phoneMasked: null, missing: ['phone'], push: { ...push(), ready: false, missing: ['pushplusToken'] },
+  }), t, 'zh-CN')
+  assert.match(incomplete, /^smsIncomplete/)
+  assert.match(smsMissingText({
+    enabled: true, missing: ['phone'], push: { enabled: true, missing: ['pushplusToken'] },
+  }, t), /smsMissingPhone.*smsPushToken/)
+  const smsDisabled = alerts({
+    ready: false,
+    smsReady: false,
+    missing: ['phone'],
+    sms: { enabled: false, configured: true, ready: false },
+    push: { ...push(), enabled: false, ready: false, missing: ['pushplusToken'] },
+  })
+  assert.equal(smsMissingText(smsDisabled, t), '')
+  assert.equal(smsSummaryText(smsDisabled, t, 'zh-CN'), 'smsNoChannels')
+
+  const okPush = smsDeliveryText(alerts({
+    lastDelivery: { at: 1800000000000, ok: true, errorCode: undefined, channel: 'wechat' },
+  }), t, 'zh-CN')
+  assert.match(okPush, /^pushLastOk/)
+  assert.match(okPush, /pushWechatSummary/)
+  const failedPush = smsDeliveryText(alerts({
+    lastDelivery: { at: 1800000000000, ok: false, errorCode: 'pushplus_903', channel: 'qq' },
+  }), t, 'zh-CN')
+  assert.match(failedPush, /^pushLastFailed/)
+  assert.match(failedPush, /pushQqSummary/)
+  assert.match(failedPush, /pushplus_903/)
+  assert.match(smsDeliveryText(alerts({
+    lastDelivery: { at: 1800000000000, ok: false, errorCode: 'aliyun_10' },
+  }), t, 'zh-CN'), /^smsLastFailed/)
+  assert.equal(smsErrorText({ errorCode: 'invalid_request' }, t), 'invalidRequestMissingRecipient')
+  assert.match(smsErrorText({ errorCode: 'pushplus_903' }, t), /pushProviderRejected.*903/)
+  assert.match(smsErrorText({ errorCode: 'timeout' }, t), /^smsTimeout/)
+  assert.equal(smsErrorText({ errorCode: 'smtp_protocol' }, t), 'emailProtocolError')
+  assert.equal(smsErrorText({ errorCode: 'smtp_rejected' }, t), 'emailMessageRejected')
+  assert.equal(nextSmtpEncryptionState({ smtpEncryption: 'ssl', smtpPort: '465' }, 'starttls').smtpPort, '587')
+  assert.equal(nextSmtpEncryptionState({ smtpEncryption: 'starttls', smtpPort: '587' }, 'ssl').smtpPort, '465')
+  assert.equal(nextSmtpEncryptionState({ smtpEncryption: 'ssl', smtpPort: '2525' }, 'starttls').smtpPort, '2525')
+})
+
 test('transient refresh failures keep the last good reading; auth and schema errors do not', async () => {
   const client = await getClientExports()
   const { applySnapshotResult, isRetryableSnapshot } = client.__test
@@ -441,6 +506,9 @@ test('local host route mounts on webServer with required auth and returns saniti
   assert.equal(body.alerts.ready, false)
   assert.equal(body.alerts.phoneMasked, null)
   assert.ok(body.alerts.missing.includes('phone'))
+  assert.deepEqual(body.alerts.push, {
+    enabled: false, configured: false, ready: false, channel: 'wechat', missing: ['pushplusToken'],
+  })
   assert.deepEqual(observedClientMeta, [{ version: '0.3.0-rc.5', locale: 'zh-CN', timezoneOffsetSeconds: 28800 }])
   assert.equal(JSON.stringify(body).includes('must be discarded'), false)
   assert.equal(warnings.length, 0)

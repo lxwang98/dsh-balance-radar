@@ -42,24 +42,62 @@ window.__ModuleLoader__.load({
       todayUsageNeedsLogin: '登录 DeepSeek 官方账号后可查看今日用量。',
       todayUsageUnavailable: '今日用量暂时无法获取，不影响余额显示。',
       todayUsageMeta: '{tokens} tokens · {requests} 次请求',
-      smsTitle: '低余额短信提醒',
+      smsTitle: '低余额提醒',
       smsManage: '设置',
-      smsNotLoaded: '短信提醒状态暂未读取',
-      smsNotSet: '未设置手机号，点击设置',
-      smsNotSetShort: '尚未设置手机号',
+      smsNotLoaded: '提醒设置状态暂未读取',
+      smsNotSet: '未设置通知方式，点击设置',
+      smsNotSetShort: '尚未设置通知方式',
       smsOff: '提醒已关闭',
       smsReady: '已开启 · 低于 {threshold} 发短信至 {phone}',
+      alertsReady: '已开启 · 低于 {threshold} 时通知：{channels}',
+      smsChannelSummary: '短信至 {phone}',
+      pushWechatSummary: '微信推送',
+      pushQqSummary: 'QQ 推送',
       smsIncomplete: '待完成配置 · 还缺 {fields}',
-      smsPromptTitle: '开启低余额短信提醒',
-      smsPromptIntro: '请输入接收提醒的手机号。余额低于阈值时，会通过阿里云短信发送一条通知。',
-      smsEditIntro: '修改接收提醒的手机号或阈值。凭据只保存在本机 DSH 凭据库中，不会回显到页面。',
+      smsNoChannels: '提醒总开关已开启，但尚未启用任何通知方式',
+      smsPromptTitle: '设置低余额提醒',
+      smsPromptIntro: '推荐用邮箱免费直发：QQ 邮箱或高校邮箱都可以，填写 SMTP 授权码即可。也可选择 PushPlus 微信 / QQ 推送、阿里云短信（可能需要另行付费）。各方式相互独立，可任选其一或同时开启。',
+      smsEditIntro: '修改接收提醒的方式或阈值。凭据只保存在本机 DSH 凭据库中，不会回显到页面。',
       smsPhone: '手机号',
       smsPhonePlaceholder: '11 位中国大陆手机号',
       smsPhoneSaved: '已保存：{phone}（留空保持不变）',
       smsThreshold: '提醒阈值（余额显示币种）',
       smsThresholdHint: '余额严格低于此数值时提醒，默认 5.00（不换算汇率）。',
-      smsEnabled: '启用短信提醒',
-      smsAliyunTitle: '阿里云短信配置',
+      smsEnabled: '启用低余额提醒（总开关）',
+      smsEmailTitle: '推荐免费方式：邮箱直发（QQ 邮箱 / 高校邮箱）',
+      smsEmailEnabled: '启用邮箱提醒',
+      smsEmailNote: '由你的发件邮箱通过 SMTP 直接发给收件邮箱，不经过付费推送平台。QQ 邮箱需开启 SMTP 服务并使用授权码（不是 QQ 登录密码）；高校邮箱同样使用学校邮箱的 SMTP 服务器和授权码。',
+      smsEmailTo: '收件邮箱',
+      smsEmailToPlaceholder: '接收提醒的邮箱地址',
+      smsEmailSaved: '已保存：{address}',
+      smtpHost: 'SMTP 服务器',
+      smtpHostPlaceholder: '例如 smtp.qq.com（高校请填写学校 SMTP 主机）',
+      smtpPort: 'SMTP 端口',
+      smtpEncryption: '加密方式',
+      smtpEncryptionSsl: 'SSL/TLS（常用 465）',
+      smtpEncryptionStarttls: 'STARTTLS（常用 587）',
+      smtpUser: '发件邮箱（SMTP 用户名）',
+      smtpUserPlaceholder: '完整的发件邮箱地址',
+      smtpPassword: 'SMTP 授权码 / 密码',
+      smtpPasswordPlaceholder: 'QQ 邮箱填授权码；高校邮箱填 SMTP 密码或授权码',
+      smsEmailTest: '发送测试邮件',
+      smsEmailTesting: '发送中…',
+      smsEmailTestSent: '邮箱服务器已接受测试邮件；只有实际收到邮件才算送达。',
+      emailSummary: '邮箱 {address}',
+      emailLastOk: '最近通过邮箱发送 {time} 已提交（是否收到以邮箱为准）',
+      emailLastFailed: '最近通过邮箱发送 {time} 失败（{code}）',
+      emailAuthFailed: '邮箱 SMTP 登录失败，请检查发件邮箱、授权码和 SMTP 服务是否已开启。',
+      emailRecipientRejected: '邮箱服务器拒绝了收件地址，请检查收件邮箱。',
+      emailSenderRejected: '邮箱服务器拒绝了发件地址，请检查 SMTP 用户名。',
+      emailTlsFailed: '无法与邮箱服务器建立加密连接，请检查 SMTP 主机、端口和加密方式。',
+      emailNetworkError: '无法连接邮箱服务器，请检查 SMTP 主机、端口和网络。',
+      emailTimeout: '邮箱服务器响应超时，请检查网络与 SMTP 设置。',
+      emailInvalid: '邮箱或 SMTP 配置格式不正确，请检查邮箱地址、服务器、端口和授权码。',
+      emailProtocolError: '邮箱服务器返回了无法识别的响应，请检查 SMTP 主机、端口和加密方式。',
+      emailMessageRejected: '邮箱服务器拒绝了邮件内容，请稍后重试或检查邮箱服务设置。',
+      emailProviderRejected: '邮箱服务器拒绝了邮件：{code}',
+      smsAliyunTitle: '可选：阿里云短信（可能需要充值）',
+      smsAliyunEnabled: '启用阿里云短信',
       smsAliyunNote: '需要先在阿里云开通短信服务，并审核通过短信签名与模板。模板变量：${provider}、${balance}、${currency}、${threshold}。',
       smsAccessKeyId: 'AccessKey ID',
       smsAccessKeySecret: 'AccessKey Secret',
@@ -73,29 +111,49 @@ window.__ModuleLoader__.load({
       smsDone: '完成',
       smsCancel: '取消',
       smsSaved: '设置已保存。',
-      smsTestSent: '测试短信已发送，请查看手机。',
-      smsNeverDelivered: '尚未发送短信',
-      smsLastOk: '最近发送 {time} 成功',
-      smsLastFailed: '最近发送 {time} 失败（{code}）',
+      smsTestSent: '测试短信已提交，请查看手机。',
+      smsNeverDelivered: '尚未发送通知',
+      smsLastOk: '最近通知 {time} 已提交',
+      smsLastFailed: '最近通知 {time} 失败（{code}）',
+      pushLastOk: '最近通过{channel}通知 {time} 已提交',
+      pushLastFailed: '最近通过{channel}通知 {time} 失败（{code}）',
       smsOneTimeNote: '同一余额低点只提醒一次；余额回升后再次跌破才会重新提醒。',
       smsMissingPhone: '手机号',
       smsMissingAccessKeyId: 'AccessKey ID',
       smsMissingAccessKeySecret: 'AccessKey Secret',
       smsMissingSignName: '短信签名',
       smsMissingTemplateCode: '模板代码',
+      smsMissingEmailTo: '收件邮箱',
+      smsMissingSmtpHost: 'SMTP 服务器',
+      smsMissingSmtpUser: '发件邮箱',
+      smsMissingSmtpPassword: 'SMTP 授权码',
       smsMissingThreshold: '阈值',
+      smsMissingRecipient: '邮箱、手机号或 PushPlus Token',
       smsListSep: '、',
       smsInvalidPhone: '手机号格式不正确，请输入 11 位中国大陆手机号。',
       smsInvalidThreshold: '阈值格式不正确，请输入大于 0 且不超过 1000000 的金额（最多两位小数）。',
-      smsInvalidField: '有一项阿里云配置过长或格式不正确。',
+      smsInvalidField: '有一项配置过长或格式不正确。',
       smsSaveFailed: '保存设置失败，请稍后重试。',
       smsUnavailable: '凭据服务尚未就绪，无法保存设置。',
-      smsConfigIncomplete: '请先补全阿里云短信配置。',
-      smsDisabled: '短信提醒已关闭。',
+      smsConfigIncomplete: '请先补全所选通知方式的配置。',
+      smsDisabled: '低余额提醒已关闭。',
       smsProviderRejected: '阿里云短信返回错误：{code}',
+      pushProviderRejected: '推送服务返回错误：{code}',
       smsNetworkError: '网络错误，请检查网络后重试。',
-      smsTimeout: '短信请求超时，请稍后重试。',
-      smsRequestFailed: '短信请求失败：{code}',
+      smsTimeout: '通知请求超时，请稍后重试。',
+      smsRequestFailed: '通知请求失败：{code}',
+      invalidRequestMissingRecipient: '请填写邮箱、手机号或 PushPlus Token（至少设置一种通知方式）。',
+      smsPushTitle: '可选：微信 / QQ 推送（PushPlus）',
+      smsPushNote: '在 pushplus.plus 微信扫码登录后复制 Token；关注“pushplus 推送加”公众号即可在微信接收。选择 QQ 时，请先按 PushPlus 的指引绑定 QQ 机器人。',
+      smsPushEnabled: '启用微信 / QQ 推送',
+      smsPushChannel: '推送渠道',
+      smsPushChannelWechat: '微信（公众号）',
+      smsPushChannelQq: 'QQ（机器人）',
+      smsPushToken: 'PushPlus Token',
+      smsPushTokenPlaceholder: '粘贴 PushPlus Token',
+      smsPushTest: '发送测试推送',
+      smsPushTesting: '发送中…',
+      smsPushTestSent: '测试推送已提交，请查看微信或 QQ（以实际收到为准）。',
       quota: '额度',
       extraUsage: '额外用量',
       extraUsageOff: '额外用量未开启',
@@ -180,24 +238,62 @@ window.__ModuleLoader__.load({
       todayUsageNeedsLogin: 'Sign in to a DeepSeek official account to see today’s usage.',
       todayUsageUnavailable: 'Today’s usage is temporarily unavailable. Your balance is unaffected.',
       todayUsageMeta: '{tokens} tokens · {requests} requests',
-      smsTitle: 'Low-balance SMS alerts',
+      smsTitle: 'Low-balance alerts',
       smsManage: 'Set up',
-      smsNotLoaded: 'SMS alert status is not available yet',
-      smsNotSet: 'No phone number set — click to set up',
-      smsNotSetShort: 'No phone number set yet',
+      smsNotLoaded: 'Alert setup status is not available yet',
+      smsNotSet: 'No alert method set — click to set up',
+      smsNotSetShort: 'No alert method set yet',
       smsOff: 'Alerts are turned off',
       smsReady: 'On · text {phone} when balance is below {threshold}',
+      alertsReady: 'On · below {threshold}: {channels}',
+      smsChannelSummary: 'SMS to {phone}',
+      pushWechatSummary: 'WeChat push',
+      pushQqSummary: 'QQ push',
       smsIncomplete: 'Setup incomplete · missing {fields}',
-      smsPromptTitle: 'Set up low-balance SMS alerts',
-      smsPromptIntro: 'Enter the phone number that should receive alerts. When the balance falls below your threshold, an SMS is sent through Aliyun SMS.',
-      smsEditIntro: 'Change the alert phone number or threshold. Credentials stay in the local DSH credential store and are never shown again.',
+      smsNoChannels: 'Master alert switch is on, but no notification method is enabled',
+      smsPromptTitle: 'Set up low-balance alerts',
+      smsPromptIntro: 'Recommended free option: direct email. QQ Mail and university SMTP mailboxes both work with an SMTP authorization code. You can also choose PushPlus for WeChat / QQ push or Aliyun SMS (which may require prepaid credit). Each method is independent: use any one, or several.',
+      smsEditIntro: 'Change the alert method or threshold. Credentials stay in the local DSH credential store and are never shown again.',
       smsPhone: 'Phone number',
       smsPhonePlaceholder: '11-digit mainland China mobile number',
       smsPhoneSaved: 'Saved: {phone} (leave blank to keep)',
       smsThreshold: 'Alert threshold (balance currency)',
       smsThresholdHint: 'Alerts fire when the balance is strictly below this amount. Default: 5.00 (no FX conversion).',
-      smsEnabled: 'Enable SMS alerts',
-      smsAliyunTitle: 'Aliyun SMS settings',
+      smsEnabled: 'Enable low-balance alerts (master switch)',
+      smsEmailTitle: 'Recommended free option: direct email (QQ Mail / university SMTP)',
+      smsEmailEnabled: 'Enable email alerts',
+      smsEmailNote: 'Your sender mailbox delivers directly to the recipient inbox over SMTP, without a paid push platform. QQ Mail needs SMTP enabled and an authorization code (not your QQ login password). For university mail, use your school mailbox SMTP server and authorization code.',
+      smsEmailTo: 'Recipient email',
+      smsEmailToPlaceholder: 'Inbox that should receive alerts',
+      smsEmailSaved: 'Saved: {address}',
+      smtpHost: 'SMTP server',
+      smtpHostPlaceholder: 'For example smtp.qq.com (or your university SMTP host)',
+      smtpPort: 'SMTP port',
+      smtpEncryption: 'Encryption',
+      smtpEncryptionSsl: 'SSL/TLS (usually 465)',
+      smtpEncryptionStarttls: 'STARTTLS (usually 587)',
+      smtpUser: 'Sender email (SMTP username)',
+      smtpUserPlaceholder: 'Full sender email address',
+      smtpPassword: 'SMTP authorization code / password',
+      smtpPasswordPlaceholder: 'QQ Mail: authorization code; university mail: SMTP password or code',
+      smsEmailTest: 'Send test email',
+      smsEmailTesting: 'Sending…',
+      smsEmailTestSent: 'The mail server accepted the test email; delivery is confirmed only when you actually receive it.',
+      emailSummary: 'Email {address}',
+      emailLastOk: 'Last email {time}: submitted (receipt is not confirmed)',
+      emailLastFailed: 'Last email {time}: failed ({code})',
+      emailAuthFailed: 'SMTP sign-in failed. Check the sender email, authorization code and whether SMTP is enabled.',
+      emailRecipientRejected: 'The mail server rejected the recipient address. Check the recipient email.',
+      emailSenderRejected: 'The mail server rejected the sender address. Check the SMTP username.',
+      emailTlsFailed: 'Could not establish an encrypted connection. Check the SMTP host, port and encryption.',
+      emailNetworkError: 'Could not connect to the mail server. Check the SMTP host, port and network.',
+      emailTimeout: 'The mail server timed out. Check the network and SMTP settings.',
+      emailInvalid: 'The email or SMTP configuration has an invalid format. Check the addresses, server, port and authorization code.',
+      emailProtocolError: 'The mail server returned an unrecognized response. Check the SMTP host, port and encryption.',
+      emailMessageRejected: 'The mail server rejected the message. Try again later or check the mailbox service settings.',
+      emailProviderRejected: 'The mail server rejected the message: {code}',
+      smsAliyunTitle: 'Optional: Aliyun SMS (may require prepaid credit)',
+      smsAliyunEnabled: 'Enable Aliyun SMS',
       smsAliyunNote: 'You need an active Aliyun SMS service and an approved sign name and template. Template variables: ${provider}, ${balance}, ${currency}, ${threshold}.',
       smsAccessKeyId: 'AccessKey ID',
       smsAccessKeySecret: 'AccessKey Secret',
@@ -211,29 +307,49 @@ window.__ModuleLoader__.load({
       smsDone: 'Done',
       smsCancel: 'Cancel',
       smsSaved: 'Settings saved.',
-      smsTestSent: 'Test SMS sent. Check your phone.',
-      smsNeverDelivered: 'No SMS sent yet',
-      smsLastOk: 'Last sent {time}: delivered',
-      smsLastFailed: 'Last sent {time}: failed ({code})',
+      smsTestSent: 'Test SMS submitted. Check your phone.',
+      smsNeverDelivered: 'No notification sent yet',
+      smsLastOk: 'Last notification {time}: submitted',
+      smsLastFailed: 'Last notification {time}: failed ({code})',
+      pushLastOk: 'Last {channel} notification {time}: submitted',
+      pushLastFailed: 'Last {channel} notification {time}: failed ({code})',
       smsOneTimeNote: 'Each low-balance episode triggers once. It re-arms only after the balance recovers above the threshold.',
       smsMissingPhone: 'phone number',
       smsMissingAccessKeyId: 'AccessKey ID',
       smsMissingAccessKeySecret: 'AccessKey Secret',
       smsMissingSignName: 'SMS sign name',
       smsMissingTemplateCode: 'template code',
+      smsMissingEmailTo: 'recipient email',
+      smsMissingSmtpHost: 'SMTP server',
+      smsMissingSmtpUser: 'sender email',
+      smsMissingSmtpPassword: 'SMTP authorization code',
       smsMissingThreshold: 'threshold',
+      smsMissingRecipient: 'email, phone number or PushPlus token',
       smsListSep: ', ',
       smsInvalidPhone: 'Enter a valid 11-digit mainland China mobile number.',
       smsInvalidThreshold: 'Enter a threshold above 0 and at most 1000000, with at most two decimals.',
-      smsInvalidField: 'One of the Aliyun values is too long or invalid.',
+      smsInvalidField: 'One of the values is too long or invalid.',
       smsSaveFailed: 'Could not save settings. Please try again.',
       smsUnavailable: 'The credential service is not ready, so settings cannot be saved.',
-      smsConfigIncomplete: 'Complete the Aliyun SMS settings first.',
-      smsDisabled: 'SMS alerts are turned off.',
+      smsConfigIncomplete: 'Complete the settings for the selected notification method first.',
+      smsDisabled: 'Low-balance alerts are turned off.',
       smsProviderRejected: 'Aliyun SMS rejected the request: {code}',
+      pushProviderRejected: 'The push service returned an error: {code}',
       smsNetworkError: 'Network error. Check your connection and try again.',
-      smsTimeout: 'The SMS request timed out. Please try again.',
-      smsRequestFailed: 'SMS request failed: {code}',
+      smsTimeout: 'The notification request timed out. Please try again.',
+      smsRequestFailed: 'Notification request failed: {code}',
+      invalidRequestMissingRecipient: 'Enter an email address, phone number or PushPlus token (at least one notification method is required).',
+      smsPushTitle: 'Optional: WeChat / QQ push (PushPlus)',
+      smsPushNote: 'Sign in to pushplus.plus with WeChat and copy the token. Follow the PushPlus official account to receive WeChat messages. For QQ, first bind the QQ bot as instructed by PushPlus.',
+      smsPushEnabled: 'Enable WeChat / QQ push',
+      smsPushChannel: 'Push channel',
+      smsPushChannelWechat: 'WeChat (official account)',
+      smsPushChannelQq: 'QQ (bot)',
+      smsPushToken: 'PushPlus token',
+      smsPushTokenPlaceholder: 'Paste your PushPlus token',
+      smsPushTest: 'Send test push',
+      smsPushTesting: 'Sending…',
+      smsPushTestSent: 'Test push submitted. Check WeChat or QQ (actual delivery may vary).',
       quota: 'Quota',
       extraUsage: 'Extra usage',
       extraUsageOff: 'Extra usage is off',
@@ -342,6 +458,11 @@ window.__ModuleLoader__.load({
 
     const ALERT_FIELD_KEYS = {
       phone: 'smsMissingPhone',
+      pushplusToken: 'smsPushToken',
+      emailTo: 'smsMissingEmailTo',
+      smtpHost: 'smsMissingSmtpHost',
+      smtpUser: 'smsMissingSmtpUser',
+      smtpPassword: 'smsMissingSmtpPassword',
       accessKeyId: 'smsMissingAccessKeyId',
       accessKeySecret: 'smsMissingAccessKeySecret',
       signName: 'smsMissingSignName',
@@ -357,6 +478,7 @@ window.__ModuleLoader__.load({
       unavailable: 'smsUnavailable',
       config_incomplete: 'smsConfigIncomplete',
       disabled: 'smsDisabled',
+      invalid_request: 'invalidRequestMissingRecipient',
       timeout: 'smsTimeout',
       network: 'smsNetworkError',
     }
@@ -1000,7 +1122,17 @@ window.__ModuleLoader__.load({
     }
 
     function smsMissingText(alerts, t) {
-      const missing = Array.isArray(alerts?.missing) ? alerts.missing : []
+      const missing = alerts?.sms?.enabled !== false && Array.isArray(alerts?.missing) ? [...alerts.missing] : []
+      if (alerts?.push?.enabled === true && Array.isArray(alerts.push.missing)) {
+        for (const field of alerts.push.missing) {
+          if (!missing.includes(field)) missing.push(field)
+        }
+      }
+      if (alerts?.email?.enabled === true && Array.isArray(alerts.email.missing)) {
+        for (const field of alerts.email.missing) {
+          if (!missing.includes(field)) missing.push(field)
+        }
+      }
       return missing.map((field) => ALERT_FIELD_KEYS[field] ? t(ALERT_FIELD_KEYS[field]) : field).join(t('smsListSep'))
     }
 
@@ -1008,13 +1140,21 @@ window.__ModuleLoader__.load({
       if (!alerts) return t('smsNotLoaded')
       if (!alerts.configured) return t('smsNotSet')
       if (alerts.enabled === false) return t('smsOff')
-      if (alerts.ready) {
-        return t('smsReady', {
-          threshold: formatMoney(alerts.threshold || '5.00', 'CNY', tag),
-          phone: alerts.phoneMasked || '—',
-        })
+      const push = alerts.push
+      const emailReady = alerts.emailReady === true || (alerts.emailReady === undefined && alerts.email?.ready === true)
+      const smsReady = alerts.smsReady === true
+        || (alerts.smsReady === undefined && alerts.ready === true && !push)
+      const threshold = formatMoney(alerts.threshold || '5.00', 'CNY', tag)
+      if (smsReady || push?.ready === true || emailReady) {
+        if (smsReady && !push && !emailReady) return t('smsReady', { threshold, phone: alerts.phoneMasked || '—' })
+        const channels = []
+        if (emailReady) channels.push(t('emailSummary', { address: alerts.email?.addressMasked || '—' }))
+        if (smsReady) channels.push(t('smsChannelSummary', { phone: alerts.phoneMasked || '—' }))
+        if (push?.ready === true) channels.push(t(push.channel === 'qq' ? 'pushQqSummary' : 'pushWechatSummary'))
+        return t('alertsReady', { threshold, channels: channels.join(t('smsListSep')) })
       }
-      return t('smsIncomplete', { fields: smsMissingText(alerts, t) })
+      const fields = smsMissingText(alerts, t)
+      return fields ? t('smsIncomplete', { fields }) : t('smsNoChannels')
     }
 
     function smsDeliveryText(alerts, t, tag) {
@@ -1028,14 +1168,42 @@ window.__ModuleLoader__.load({
       } catch {
         time = new Date(last.at).toLocaleString()
       }
-      if (last.ok === true) return t('smsLastOk', { time })
-      return t('smsLastFailed', { time, code: last.errorCode || 'unknown' })
+      if (last.channel === 'email') {
+        return last.ok === true
+          ? t('emailLastOk', { time })
+          : t('emailLastFailed', { time, code: last.errorCode || 'unknown' })
+      }
+      const channel = last.channel === 'qq'
+        ? t('pushQqSummary')
+        : last.channel === 'wechat' ? t('pushWechatSummary') : ''
+      if (last.ok === true) {
+        return channel ? t('pushLastOk', { time, channel }) : t('smsLastOk', { time })
+      }
+      return channel
+        ? t('pushLastFailed', { time, code: last.errorCode || 'unknown', channel })
+        : t('smsLastFailed', { time, code: last.errorCode || 'unknown' })
     }
 
     function smsErrorText(result, t) {
       const code = typeof result?.errorCode === 'string' && result.errorCode ? result.errorCode : 'unknown'
       if (ALERT_ERROR_KEYS[code]) return t(ALERT_ERROR_KEYS[code])
       if (code.startsWith('aliyun_')) return t('smsProviderRejected', { code: code.slice(7) })
+      if (code.startsWith('pushplus_')) return t('pushProviderRejected', { code: code.slice(9) })
+      if (code.startsWith('smtp_')) {
+        const smtp = {
+          smtp_auth: 'emailAuthFailed',
+          smtp_recipient: 'emailRecipientRejected',
+          smtp_sender: 'emailSenderRejected',
+          smtp_tls: 'emailTlsFailed',
+          smtp_network: 'emailNetworkError',
+          smtp_timeout: 'emailTimeout',
+          smtp_invalid_config: 'emailInvalid',
+          smtp_protocol: 'emailProtocolError',
+          smtp_rejected: 'emailMessageRejected',
+        }
+        if (smtp[code]) return t(smtp[code])
+        return t('emailProviderRejected', { code: code.slice(5) })
+      }
       return t('smsRequestFailed', { code })
     }
 
@@ -1421,17 +1589,37 @@ window.__ModuleLoader__.load({
         h('button', { type: 'button', className: 'br-sms-open', onClick: onOpen }, t('smsManage')))
     }
 
+    function nextSmtpEncryptionState(previous, encryption) {
+      const next = { ...previous, smtpEncryption: encryption }
+      const port = String(previous.smtpPort || '').trim()
+      if (previous.smtpEncryption === 'ssl' && encryption === 'starttls' && port === '465') next.smtpPort = '587'
+      if (previous.smtpEncryption === 'starttls' && encryption === 'ssl' && port === '587') next.smtpPort = '465'
+      return next
+    }
+
     function SmsSettingsDialog({ alerts, t, tag, onClose, onChanged }) {
       const [status, setStatus] = useState(alerts || null)
       const current = status || alerts || null
       const [form, setForm] = useState(() => ({
+        emailEnabled: alerts?.email?.enabled === true
+          || (alerts?.email?.configured !== true && alerts?.configured !== true),
+        emailTo: '',
+        smtpHost: alerts?.email?.host || '',
+        smtpPort: String(alerts?.email?.port || 465),
+        smtpEncryption: alerts?.email?.encryption || 'ssl',
+        smtpUser: '',
+        smtpPassword: '',
         phone: '',
         threshold: alerts?.threshold || '5.00',
         enabled: alerts?.enabled !== false,
+        smsEnabled: alerts?.sms?.enabled !== false,
         accessKeyId: '',
         accessKeySecret: '',
         signName: '',
         templateCode: '',
+        pushEnabled: alerts?.push?.enabled === true,
+        pushChannel: alerts?.push?.channel === 'qq' ? 'qq' : 'wechat',
+        pushplusToken: '',
       }))
       const [busy, setBusy] = useState('')
       const [notice, setNotice] = useState(null)
@@ -1461,13 +1649,33 @@ window.__ModuleLoader__.load({
         const value = event.target.value
         setForm((previous) => ({ ...previous, [name]: value }))
       }
+      const setEncryption = (event) => {
+        const encryption = event.target.value
+        setForm((previous) => nextSmtpEncryptionState(previous, encryption))
+      }
 
       async function save() {
         if (busy) return
         setBusy('save')
         setNotice(null)
-        const settings = { enabled: form.enabled, threshold: form.threshold.trim() }
+        const settings = {
+          enabled: form.enabled,
+          smsEnabled: form.smsEnabled,
+          threshold: form.threshold.trim(),
+          emailEnabled: form.emailEnabled && (
+            Boolean(form.emailTo.trim()) || current?.email?.configured === true
+          ),
+          pushEnabled: form.pushEnabled,
+          pushChannel: form.pushChannel,
+        }
+        if (form.emailTo.trim()) settings.emailTo = form.emailTo.trim()
+        if (form.smtpHost.trim()) settings.smtpHost = form.smtpHost.trim()
+        if (form.smtpPort.trim()) settings.smtpPort = form.smtpPort.trim()
+        settings.smtpEncryption = form.smtpEncryption
+        if (form.smtpUser.trim()) settings.smtpUser = form.smtpUser.trim()
+        if (form.smtpPassword.trim()) settings.smtpPassword = form.smtpPassword
         if (form.phone.trim()) settings.phone = form.phone.trim()
+        if (form.pushplusToken.trim()) settings.pushplusToken = form.pushplusToken.trim()
         for (const name of ['accessKeyId', 'accessKeySecret', 'signName', 'templateCode']) {
           if (form[name].trim()) settings[name] = form[name].trim()
         }
@@ -1477,13 +1685,24 @@ window.__ModuleLoader__.load({
           onChanged(result.alerts)
           setForm((previous) => ({
             ...previous,
+            emailEnabled: result.alerts.email?.enabled === true,
+            emailTo: '',
+            smtpHost: result.alerts.email?.host || '',
+            smtpPort: String(result.alerts.email?.port || 465),
+            smtpEncryption: result.alerts.email?.encryption || 'ssl',
+            smtpUser: '',
+            smtpPassword: '',
             phone: '',
             threshold: result.alerts.threshold || previous.threshold,
             enabled: result.alerts.enabled !== false,
+            smsEnabled: result.alerts.sms?.enabled !== false,
             accessKeyId: '',
             accessKeySecret: '',
             signName: '',
             templateCode: '',
+            pushEnabled: result.alerts.push?.enabled === true,
+            pushChannel: result.alerts.push?.channel === 'qq' ? 'qq' : 'wechat',
+            pushplusToken: '',
           }))
           setNotice({ kind: 'ok', text: t('smsSaved') })
         } else {
@@ -1492,17 +1711,19 @@ window.__ModuleLoader__.load({
         setBusy('')
       }
 
-      async function test() {
+      async function test(channel = 'aliyun') {
         if (busy) return
-        setBusy('test')
+        const busyKey = channel === 'email' ? 'test-email' : channel === 'pushplus' ? 'test-push' : 'test-sms'
+        const okKey = channel === 'email' ? 'smsEmailTestSent' : channel === 'pushplus' ? 'smsPushTestSent' : 'smsTestSent'
+        setBusy(busyKey)
         setNotice(null)
-        const result = await callAlertAction({ action: 'test' })
+        const result = await callAlertAction({ action: 'test', channel })
         if (result.alerts) {
           setStatus(result.alerts)
           onChanged(result.alerts)
         }
         setNotice(result.ok
-          ? { kind: 'ok', text: t('smsTestSent') }
+          ? { kind: 'ok', text: t(okKey) }
           : { kind: 'error', text: smsErrorText(result, t) })
         setBusy('')
       }
@@ -1512,6 +1733,10 @@ window.__ModuleLoader__.load({
         ? t('smsPhoneSaved', { phone: current.phoneMasked })
         : t('smsPhonePlaceholder')
       const summaryLine = current?.configured ? smsSummaryText(current, t, tag) : t('smsNotSetShort')
+      const smsReady = current?.smsReady === true
+        || (current?.smsReady === undefined && current?.ready === true && !current?.push)
+      const pushReady = current?.push?.ready === true
+      const emailReady = current?.email?.ready === true
 
       const textField = (name, labelKey, type, placeholder, ref) => h('label', { className: 'br-sms-field' },
         h('span', { className: 'br-sms-label' }, t(labelKey)),
@@ -1548,7 +1773,7 @@ window.__ModuleLoader__.load({
             role: 'status',
           }, notice.text) : null,
           h('form', { className: 'br-sms-form', onSubmit: (event) => { event.preventDefault(); void save() } },
-            textField('phone', 'smsPhone', 'tel', phonePlaceholder, firstFieldRef),
+            textField('phone', 'smsPhone', 'tel', phonePlaceholder),
             textField('threshold', 'smsThreshold', 'text', '5.00'),
             h('p', { className: 'br-sms-help' }, t('smsThresholdHint')),
             h('label', { className: 'br-sms-check' },
@@ -1558,17 +1783,76 @@ window.__ModuleLoader__.load({
               }),
               t('smsEnabled')),
             h('div', { className: 'br-sms-group' },
+              h('div', { className: 'br-sms-group-title' }, t('smsEmailTitle')),
+              h('p', { className: 'br-sms-help' }, t('smsEmailNote')),
+              h('label', { className: 'br-sms-check' },
+                h('input', {
+                  type: 'checkbox', checked: form.emailEnabled, disabled: Boolean(busy),
+                  onChange: (event) => { const checked = event.target.checked; setForm((previous) => ({ ...previous, emailEnabled: checked })) },
+                }),
+                t('smsEmailEnabled')),
+              textField('emailTo', 'smsEmailTo', 'email',
+                current?.email?.configured ? t('smsEmailSaved', { address: current.email.addressMasked || '—' }) : t('smsEmailToPlaceholder'),
+                firstFieldRef),
+              textField('smtpHost', 'smtpHost', 'text', t('smtpHostPlaceholder')),
+              textField('smtpPort', 'smtpPort', 'text', '465'),
+              h('label', { className: 'br-sms-field' },
+                h('span', { className: 'br-sms-label' }, t('smtpEncryption')),
+                h('select', {
+                  className: 'br-sms-input', name: 'smtpEncryption', value: form.smtpEncryption,
+                  disabled: Boolean(busy), onChange: setEncryption,
+                },
+                h('option', { value: 'ssl' }, t('smtpEncryptionSsl')),
+                h('option', { value: 'starttls' }, t('smtpEncryptionStarttls')))),
+              textField('smtpUser', 'smtpUser', 'email',
+                current?.email?.configured ? t('smsEmailSaved', { address: current.email.userMasked || '—' }) : t('smtpUserPlaceholder')),
+              textField('smtpPassword', 'smtpPassword', 'password',
+                current?.email?.configured ? t('smsFieldSaved') : t('smtpPasswordPlaceholder')),
+              h('button', {
+                type: 'button', className: 'br-sms-btn', disabled: Boolean(busy) || !emailReady,
+                onClick: () => void test('email'),
+              }, t(busy === 'test-email' ? 'smsEmailTesting' : 'smsEmailTest'))),
+            h('div', { className: 'br-sms-group' },
               h('div', { className: 'br-sms-group-title' }, t('smsAliyunTitle')),
               h('p', { className: 'br-sms-help' }, t('smsAliyunNote')),
+              h('label', { className: 'br-sms-check' },
+                h('input', {
+                  type: 'checkbox', checked: form.smsEnabled, disabled: Boolean(busy),
+                  onChange: (event) => { const checked = event.target.checked; setForm((previous) => ({ ...previous, smsEnabled: checked })) },
+                }),
+                t('smsAliyunEnabled')),
               textField('accessKeyId', 'smsAccessKeyId', 'text', fieldPlaceholder('accessKeyId')),
               textField('accessKeySecret', 'smsAccessKeySecret', 'password', fieldPlaceholder('accessKeySecret')),
               textField('signName', 'smsSignName', 'text', fieldPlaceholder('signName')),
-              textField('templateCode', 'smsTemplateCode', 'text', fieldPlaceholder('templateCode'))),
-            h('div', { className: 'br-sms-actions' },
+              textField('templateCode', 'smsTemplateCode', 'text', fieldPlaceholder('templateCode')),
               h('button', {
-                type: 'button', className: 'br-sms-btn', disabled: Boolean(busy) || current?.ready !== true,
-                onClick: () => void test(),
-              }, t(busy === 'test' ? 'smsTesting' : 'smsTest')),
+                type: 'button', className: 'br-sms-btn', disabled: Boolean(busy) || !smsReady,
+                onClick: () => void test('aliyun'),
+              }, t(busy === 'test-sms' ? 'smsTesting' : 'smsTest'))),
+            h('div', { className: 'br-sms-group' },
+              h('div', { className: 'br-sms-group-title' }, t('smsPushTitle')),
+              h('p', { className: 'br-sms-help' }, t('smsPushNote')),
+              h('label', { className: 'br-sms-check' },
+                h('input', {
+                  type: 'checkbox', checked: form.pushEnabled, disabled: Boolean(busy),
+                  onChange: (event) => { const checked = event.target.checked; setForm((previous) => ({ ...previous, pushEnabled: checked })) },
+                }),
+                t('smsPushEnabled')),
+              h('label', { className: 'br-sms-field' },
+                h('span', { className: 'br-sms-label' }, t('smsPushChannel')),
+                h('select', {
+                  className: 'br-sms-input', name: 'pushChannel', value: form.pushChannel,
+                  disabled: Boolean(busy), onChange: setField('pushChannel'),
+                },
+                h('option', { value: 'wechat' }, t('smsPushChannelWechat')),
+                h('option', { value: 'qq' }, t('smsPushChannelQq')))),
+              textField('pushplusToken', 'smsPushToken', 'password',
+                current?.push?.configured ? t('smsFieldSaved') : t('smsPushTokenPlaceholder')),
+              h('button', {
+                type: 'button', className: 'br-sms-btn', disabled: Boolean(busy) || !pushReady,
+                onClick: () => void test('pushplus'),
+              }, t(busy === 'test-push' ? 'smsPushTesting' : 'smsPushTest'))),
+            h('div', { className: 'br-sms-actions' },
               h('div', { className: 'br-sms-actions-right' },
                 h('button', { type: 'button', className: 'br-sms-btn', disabled: Boolean(busy), onClick: closeIfIdle }, t('smsDone')),
                 h('button', { type: 'submit', className: 'br-sms-btn br-sms-primary', disabled: Boolean(busy) },
@@ -1902,6 +2186,7 @@ window.__ModuleLoader__.load({
       smsSummaryText,
       smsDeliveryText,
       smsErrorText,
+      nextSmtpEncryptionState,
     }
     exports.inject = ['slots', 'locale']
     exports.apply = apply

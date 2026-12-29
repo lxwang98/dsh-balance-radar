@@ -159,7 +159,7 @@ export function apply(ctx) {
         return json(result, result.ok ? 200 : 400)
       }
       if (body.action === 'test') {
-        const result = await alerts.sendTest()
+        const result = await alerts.sendTest(body.channel)
         return json(result)
       }
       return json({ ok: false, errorCode: 'invalid_request' }, 400)

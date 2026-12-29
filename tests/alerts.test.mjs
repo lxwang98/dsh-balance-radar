@@ -5,9 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   ALERT_RETRY_MS,
+  ALIYUN_SMS_ENDPOINT,
+  PUSHPLUS_ENDPOINT,
   SMS_SETTINGS_REF,
   alertTemplateParams,
   buildAliyunSmsRequest,
+  buildPushPlusMessage,
   createAlertService,
   findLowBalances,
   maskPhone,
@@ -54,6 +57,16 @@ function reply(code = 'OK', status = 200) {
     ok: status >= 200 && status < 300,
     async text() {
       return JSON.stringify({ Code: code, RequestId: 'test-request-id' })
+    },
+  }
+}
+
+function pushReply(payload = { code: 200, msg: '请求成功', data: 'push-test-id' }, status = 200) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    async text() {
+      return JSON.stringify(payload)
     },
   }
 }
@@ -296,4 +309,252 @@ test('a test SMS uses the saved configuration and reports a safe delivery status
   assert.equal((await missingCredentials.getStatus()).configured, false)
   assert.deepEqual(await missingCredentials.saveSettings({ phone: PHONE }), { ok: false, errorCode: 'unavailable' })
   assert.equal(normalizeStoredConfig('not an object'), null)
+})
+
+test('PushPlus-only settings are validated, stored safely and can be tested without Aliyun credentials', async (t) => {
+  const token = 'a'.repeat(32)
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    return pushReply()
+  }
+  const { service, credentials } = await fixture(t, { fetchImpl })
+
+  assert.deepEqual(await service.saveSettings({ pushEnabled: true, pushplusToken: 'not valid!' }), { ok: false, errorCode: 'invalid_field' })
+  assert.deepEqual(await service.saveSettings({ pushEnabled: true, pushplusToken: token, pushChannel: 'telegram' }), { ok: false, errorCode: 'invalid_field' })
+
+  let result = await service.saveSettings({
+    pushEnabled: true, pushplusToken: token, pushChannel: 'wechat', threshold: '5',
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.alerts.configured, true)
+  assert.equal(result.alerts.enabled, true)
+  assert.equal(result.alerts.ready, true)
+  assert.equal(result.alerts.smsReady, false)
+  assert.equal(result.alerts.phoneMasked, null)
+  assert.deepEqual(result.alerts.push, { enabled: true, configured: true, ready: true, channel: 'wechat', missing: [] })
+  assert.equal(JSON.stringify(result.alerts).includes(token), false)
+  const stored = JSON.parse(credentials.peek(SMS_SETTINGS_REF))
+  assert.equal(stored.pushplusToken, token)
+  assert.equal(stored.pushEnabled, true)
+  assert.equal(stored.phone, '')
+
+  assert.deepEqual(await service.sendTest(), { ok: false, errorCode: 'config_incomplete' })
+  assert.deepEqual(await service.sendTest('telegram'), { ok: false, errorCode: 'invalid_request' })
+  assert.equal(calls.length, 0)
+  result = await service.sendTest('pushplus')
+  assert.equal(result.ok, true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, PUSHPLUS_ENDPOINT)
+  assert.equal(calls[0].init.method, 'POST')
+  assert.equal(calls[0].init.headers['Content-Type'], 'application/json')
+  const payload = JSON.parse(calls[0].init.body)
+  assert.deepEqual(payload, {
+    token,
+    title: '余额雷达 · 测试推送',
+    content: '这是一条来自余额雷达的测试消息。如果你在微信或 QQ 收到它，说明推送配置成功。',
+    channel: 'wechat',
+    template: 'txt',
+  })
+  assert.deepEqual(result.alerts.lastDelivery, { at: NOW, ok: true, reason: 'test', channel: 'wechat' })
+  assert.equal(JSON.stringify(result.alerts).includes(token), false)
+})
+
+test('PushPlus low-balance messages are plain text, sent once, and re-arm after recovery', async (t) => {
+  const token = 'push-token_1234567890-abcdef'
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    return pushReply()
+  }
+  const { service, stateFile, credentials } = await fixture(t, { fetchImpl })
+  const configured = await service.saveSettings({ pushEnabled: true, pushplusToken: token, pushChannel: 'qq' })
+  assert.equal(configured.ok, true)
+
+  let result = await service.observe(snapshot('4.99'))
+  assert.deepEqual(result, { observed: true, delivered: true })
+  assert.equal(calls.length, 1)
+  const payload = JSON.parse(calls[0].init.body)
+  assert.equal(payload.channel, 'qq')
+  assert.equal(payload.template, 'txt')
+  assert.match(payload.title, /DeepSeek/)
+  assert.match(payload.title, /CNY 4\.99/)
+  assert.match(payload.title, /CNY 5\.00/)
+  assert.match(payload.content, /低于你设置的提醒阈值/)
+  assert.equal(calls[0].init.body.includes(token), true, 'token is sent only in the HTTPS request body')
+
+  let status = await service.getStatus()
+  assert.deepEqual(status.lastDelivery, {
+    at: NOW, ok: true, reason: 'alert', kind: 'deepseek', currency: 'CNY', amount: '4.99', channel: 'qq',
+  })
+  assert.equal(JSON.stringify(status).includes(token), false)
+  const savedState = await readFile(stateFile, 'utf8')
+  assert.equal(savedState.includes(token), false)
+  assert.equal(savedState.includes('|pushplus'), true)
+  assert.equal(savedState.includes('13800138000'), false)
+
+  result = await service.observe(snapshot('4.00'))
+  assert.equal(result.delivered, false)
+  assert.equal(calls.length, 1, 'the same low crossing is not pushed twice')
+  result = await service.observe(snapshot('5.00'))
+  assert.equal(result.delivered, false)
+  result = await service.observe(snapshot('4.98'))
+  assert.equal(result.delivered, true)
+  assert.equal(calls.length, 2)
+})
+
+test('PushPlus API errors are sanitised and retry waits before a fresh attempt', async (t) => {
+  let now = NOW
+  let attempt = 0
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    attempt += 1
+    return attempt === 1
+      ? pushReply({ code: 903, data: '无效的用户token', msg: '用户令牌不正确' })
+      : pushReply()
+  }
+  const { service } = await fixture(t, { fetchImpl, now: () => now })
+  await service.saveSettings({ pushEnabled: true, pushplusToken: 'valid-token' })
+
+  let result = await service.observe(snapshot('3.20'))
+  assert.equal(result.delivered, false)
+  assert.equal(calls.length, 1)
+  let status = await service.getStatus()
+  assert.equal(status.lastDelivery.ok, false)
+  assert.equal(status.lastDelivery.errorCode, 'pushplus_903')
+  assert.equal(status.lastDelivery.channel, 'wechat')
+  assert.equal(status.lastDelivery.amount, '3.20')
+  assert.equal(JSON.stringify(status).includes('用户令牌不正确'), false)
+
+  now += ALERT_RETRY_MS - 1
+  await service.observe(snapshot('3.10'))
+  assert.equal(calls.length, 1, 'retry is throttled')
+  now += 2
+  result = await service.observe(snapshot('3.10'))
+  assert.equal(result.delivered, true)
+  assert.equal(calls.length, 2)
+  status = await service.getStatus()
+  assert.equal(status.lastDelivery.ok, true)
+  assert.equal(status.lastDelivery.errorCode, undefined)
+  await service.observe(snapshot('3.10'))
+  assert.equal(calls.length, 2)
+})
+
+test('SMS and PushPlus can both fire for one low balance and keep independent crossing state', async (t) => {
+  const token = 'dual-channel-token'
+  const calls = []
+  let pushAttempt = 0
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    if (String(url).startsWith(PUSHPLUS_ENDPOINT)) {
+      pushAttempt += 1
+      return pushAttempt === 1 ? pushReply({ code: 903, msg: '用户令牌不正确' }) : pushReply()
+    }
+    return reply()
+  }
+  let now = NOW
+  const { service } = await fixture(t, { fetchImpl, now: () => now })
+  const result = await service.saveSettings({
+    phone: PHONE, ...CREDENTIALS, pushEnabled: true, pushplusToken: token, pushChannel: 'wechat',
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.alerts.ready, true)
+  assert.equal(result.alerts.smsReady, true)
+  assert.equal(result.alerts.push.ready, true)
+  assert.equal(result.alerts.provider, 'pushplus')
+
+  const first = await service.observe(snapshot('2.50'))
+  assert.equal(first.delivered, true, 'SMS succeeded even though PushPlus failed')
+  assert.equal(calls.length, 2)
+  assert.equal(calls.filter((call) => call.url.startsWith(ALIYUN_SMS_ENDPOINT)).length, 1)
+  assert.equal(calls.filter((call) => call.url === PUSHPLUS_ENDPOINT).length, 1)
+  let status = await service.getStatus()
+  assert.equal(status.lastDelivery.channel, 'wechat')
+  assert.equal(status.lastDelivery.errorCode, 'pushplus_903')
+
+  await service.observe(snapshot('2.50'))
+  assert.equal(calls.length, 2, 'neither channel is retried before its own retry window')
+  now += ALERT_RETRY_MS + 1
+  const second = await service.observe(snapshot('2.50'))
+  assert.equal(second.delivered, true)
+  assert.equal(calls.length, 3, 'only the failed PushPlus channel retries; SMS remains deduplicated')
+  assert.equal(calls[2].url, PUSHPLUS_ENDPOINT)
+  status = await service.getStatus()
+  assert.equal(status.lastDelivery.ok, true)
+  assert.equal(status.lastDelivery.channel, 'wechat')
+})
+
+test('Aliyun SMS can be switched off independently and re-armed without touching PushPlus', async (t) => {
+  const token = 'channel-toggle-token'
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    return String(url) === PUSHPLUS_ENDPOINT ? pushReply() : reply()
+  }
+  const { service, credentials } = await fixture(t, { fetchImpl })
+  let saved = await service.saveSettings({
+    phone: PHONE, ...CREDENTIALS, pushEnabled: true, pushplusToken: token, smsEnabled: true,
+  })
+  assert.equal(saved.ok, true)
+  assert.deepEqual(saved.alerts.sms, { enabled: true, configured: true, ready: true })
+  assert.equal(saved.alerts.smsReady, true)
+
+  saved = await service.saveSettings({ smsEnabled: false })
+  assert.equal(saved.ok, true)
+  assert.deepEqual(saved.alerts.sms, { enabled: false, configured: true, ready: false })
+  assert.equal(saved.alerts.smsReady, false)
+  assert.equal(saved.alerts.push.ready, true)
+  assert.equal(saved.alerts.ready, true)
+  assert.equal(JSON.parse(credentials.peek(SMS_SETTINGS_REF)).smsEnabled, false)
+
+  await service.observe(snapshot('4.10'))
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, PUSHPLUS_ENDPOINT)
+  assert.deepEqual(await service.sendTest('aliyun'), { ok: false, errorCode: 'config_incomplete' })
+
+  saved = await service.saveSettings({ smsEnabled: true })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.alerts.smsReady, true)
+  await service.observe(snapshot('4.10'))
+  assert.equal(calls.filter((call) => call.url.startsWith(ALIYUN_SMS_ENDPOINT)).length, 1)
+  assert.equal(calls.filter((call) => call.url === PUSHPLUS_ENDPOINT).length, 1,
+    'the already-alerted PushPlus channel keeps its own deduplication state')
+})
+
+test('legacy SMS configs default to enabled and a newly supplied PushPlus token defaults to active', async (t) => {
+  const legacy = normalizeStoredConfig({ phone: PHONE, ...CREDENTIALS, enabled: true })
+  assert.equal(legacy.smsEnabled, true)
+  assert.equal(normalizeStoredConfig({ ...legacy, smsEnabled: false }).smsEnabled, false)
+  const { service } = await fixture(t, { fetchImpl: async () => pushReply() })
+  const saved = await service.saveSettings({ pushplusToken: 'fresh-token', threshold: '5' })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.alerts.push.enabled, true)
+  assert.equal(saved.alerts.push.ready, true)
+  assert.equal(saved.alerts.sms.ready, false)
+})
+
+test('PushPlus request failures and message formatting degrade safely', async (t) => {
+  const params = { provider: 'DeepSeek', currency: 'CNY', balance: '4.50', threshold: '5.00' }
+  const message = buildPushPlusMessage(params)
+  assert.match(message.title, /DeepSeek/)
+  assert.match(message.content, /4\.50/)
+  assert.ok(message.title.length < 128)
+  assert.match(buildPushPlusMessage(params, 'test').title, /测试推送/)
+
+  const fetchImpl = async () => pushReply({ code: 500, msg: '服务端错误' }, 500)
+  const { service } = await fixture(t, { fetchImpl })
+  await service.saveSettings({ pushEnabled: true, pushplusToken: 'valid-token' })
+  await service.observe(snapshot('4.50'))
+  let status = await service.getStatus()
+  assert.equal(status.lastDelivery.ok, false)
+  assert.equal(status.lastDelivery.errorCode, 'pushplus_500')
+
+  const throwing = createAlertService({
+    credentials: memoryCredentials(),
+    stateFile: path.join(os.tmpdir(), 'unused-balance-radar-push.json'),
+    fetchImpl: async () => { throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }) },
+  })
+  await throwing.saveSettings({ pushEnabled: true, pushplusToken: 'valid-token' })
+  assert.equal((await throwing.sendTest('pushplus')).errorCode, 'timeout')
 })
