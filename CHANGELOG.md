@@ -2,6 +2,26 @@
 
 本项目采用[语义化版本](https://semver.org/lang/zh-CN/)。GitHub 上的正式版本见 [Releases](https://github.com/lxwang98/dsh-balance-radar/releases)。
 
+## [v0.3.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.3.0) — 2026-12-29
+
+### 新增
+
+- **可选低余额短信提醒**：在余额详情浮层中新增短信提醒状态与设置入口；升级后首次取得余额快照时，如果尚未填写手机号，会自动弹出首次设置对话框。默认阈值为 `5.00`，余额严格低于阈值时触发。
+- 短信通过**使用者自己的阿里云短信服务**发送：设置对话框可填写中国大陆 11 位手机号、阿里云 AccessKey ID/Secret、已审核的短信签名、模板代码、阈值和启用开关，并支持“发送测试短信”。
+- 同一轮“跌破阈值”只提醒一次，余额回升到不低于阈值后重新布防；发送失败（网络、超时或阿里云错误）只保存脱敏错误码，并在 10 分钟后重试。
+- 宿主每 60 秒独立检查一次，余额快照或设置变化后也会立即检查；发送复用 VPN/网络变化自适应的出站层。新增带鉴权的 `/_dsh/balance-radar/api/alerts` 本地接口，余额快照带脱敏的 `alerts` 状态。
+- 短信设置保存在 DSH 凭据库（`BALANCE_RADAR_SMS_CONFIG`），浏览器只收到掩码手机号（如 `138******00`）和配置是否完整；提醒状态文件只含接收者短哈希和脱敏状态，不保存手机号、AccessKey、Secret 或短信正文。
+
+### 验证
+
+- 自动化离线测试增至 **73 项，全部通过**；新增手机号/阈值校验、阿里云 HMAC-SHA1 请求签名、凭据库保存与脱敏、只提醒一次/回升重置、失败退避及测试短信用例。使用模拟阿里云网关，不访问真实网络。
+- 在本机 DSH 桌面界面重新加载后，检查首次设置对话框、脱敏状态和插件可用性。真实短信发送未实测：本机没有可用的阿里云签名、审核模板和 AccessKey；实际送达取决于使用者自己的阿里云短信服务。
+
+### 已知限制
+
+- 仅支持中国大陆 11 位手机号；短信费用与配额由使用者的阿里云账号承担。必须先开通阿里云短信服务并审核通过签名和模板，模板需支持 `${provider}`、`${balance}`、`${currency}`、`${threshold}` 四个变量。
+- 阈值按返回余额的数值比较，不做汇率换算；DSH 关闭后不会继续检查。
+
 ## [v0.2.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.2.0) — 2026-12-28
 
 ### 新增
@@ -66,6 +86,10 @@
 - 不自动刷新 OAuth 令牌；令牌失效后需在 DSH 或对应插件中重新登录。
 
 ## English
+
+### v0.3.0 — 2026-12-29
+
+Optional low-balance SMS alerts. The balance details popover now has an alert status row and settings dialog; on the first successful snapshot with no phone configured, the setup dialog opens automatically. The default threshold is 5.00 and an alert fires only when a returned cash balance is strictly below it. Messages are sent through the user's own Aliyun SMS service using an 11-digit mainland-China mobile number, AccessKey ID/Secret, an approved sign name, an approved template that supports `${provider}`, `${balance}`, `${currency}` and `${threshold}`, a threshold and an enable switch. The dialog also offers a test SMS. Each below-threshold episode alerts once and must recover to at least the threshold before re-arming; failed attempts wait 10 minutes before retrying. The host checks immediately after a snapshot or settings change and every 60 seconds while DSH is running, reuses the VPN-aware outbound transport, and mounts a new authenticated alerts endpoint. Settings live in DSH's credential store; the browser receives only a masked phone number and completion/status fields. The alert state file stores only a short recipient hash and sanitised delivery state, never a phone number, access key, secret or message body. The offline suite now has **73 passing tests**, adding phone/threshold canonicalisation, Aliyun HMAC-SHA1 request signing, credential validation and masking, one-time delivery/re-arm behaviour, failure backoff and test-SMS handling against a fake gateway. The setup dialog, reload and masked status were checked in the real DSH desktop UI. Real SMS delivery was not live-tested because no approved Aliyun signature, template and AccessKey were available here; delivery depends on the user's own Aliyun account. Only mainland-China numbers are accepted, the threshold compares numbers without FX conversion, and checks stop when DSH is closed.
 
 ### v0.2.0 — 2026-12-28
 

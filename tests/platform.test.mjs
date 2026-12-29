@@ -4,7 +4,7 @@ import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
-import { API_PATH, apply, inject, name } from '../index.js'
+import { ALERTS_API_PATH, API_PATH, apply, inject, name } from '../index.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -15,7 +15,7 @@ async function readJson(relativePath) {
 test('bundle manifest has a loadable host, client, patch, icon, locales and docs', async () => {
   const pkg = await readJson('package.json')
   assert.equal(pkg.name, 'dsh-balance-radar')
-  assert.equal(pkg.version, '0.2.0')
+  assert.equal(pkg.version, '0.3.0')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, 'index.js')
   assert.equal(pkg.exports['.'], './index.js')
@@ -40,6 +40,7 @@ test('bundle manifest has a loadable host, client, patch, icon, locales and docs
     'lib/core.js',
     'lib/service.js',
     'lib/network.js',
+    'lib/alerts.js',
   ]) {
     await access(path.join(ROOT, relativePath))
   }
@@ -406,11 +407,16 @@ test('local host route mounts on webServer with required auth and returns saniti
     effect(fn) { return fn() },
   }
   apply(ctx)
-  assert.equal(routes.length, 1)
-  assert.equal(routes[0].kind, 'exact')
-  assert.equal(routes[0].path, API_PATH)
-  assert.equal(routes[0].auth, 'required')
-  assert.equal(typeof routes[0].resource, 'function')
+  assert.equal(routes.length, 2)
+  const snapshotRoute = routes.find((route) => route.path === API_PATH)
+  const alertsRoute = routes.find((route) => route.path === ALERTS_API_PATH)
+  assert.ok(snapshotRoute)
+  assert.ok(alertsRoute)
+  for (const route of routes) {
+    assert.equal(route.kind, 'exact')
+    assert.equal(route.auth, 'required')
+    assert.equal(typeof route.resource, 'function')
+  }
 
   const meta = encodeURIComponent(JSON.stringify({
     version: '0.3.0-rc.5',
@@ -418,7 +424,7 @@ test('local host route mounts on webServer with required auth and returns saniti
     timezoneOffsetSeconds: 28800,
     authorization: 'must be discarded',
   }))
-  const response = await routes[0].resource(new Request(`http://127.0.0.1:26869${API_PATH}?sessionId=s1&meta=${meta}`))
+  const response = await snapshotRoute.resource(new Request(`http://127.0.0.1:26869${API_PATH}?sessionId=s1&meta=${meta}`))
   assert.equal(response.status, 200)
   assert.match(response.headers.get('content-type'), /application\/json/)
   assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -431,7 +437,16 @@ test('local host route mounts on webServer with required auth and returns saniti
   assert.equal(body.selection.source, 'default')
   assert.equal(body.balances[0].amount, '99.22')
   assert.equal(body.windows.length, 0)
+  assert.equal(body.alerts.configured, false)
+  assert.equal(body.alerts.ready, false)
+  assert.equal(body.alerts.phoneMasked, null)
+  assert.ok(body.alerts.missing.includes('phone'))
   assert.deepEqual(observedClientMeta, [{ version: '0.3.0-rc.5', locale: 'zh-CN', timezoneOffsetSeconds: 28800 }])
   assert.equal(JSON.stringify(body).includes('must be discarded'), false)
   assert.equal(warnings.length, 0)
+
+  const alertsResponse = await alertsRoute.resource(new Request(`http://127.0.0.1:26869${ALERTS_API_PATH}`))
+  assert.equal(alertsResponse.status, 200)
+  assert.equal(alertsResponse.headers.get('cache-control'), 'no-store')
+  assert.equal((await alertsResponse.json()).configured, false)
 })

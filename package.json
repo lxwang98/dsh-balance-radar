@@ -1,7 +1,7 @@
 {
   "name": "dsh-balance-radar",
-  "version": "0.2.0",
-  "description": "A DeepSeek Harness sidebar plugin that keeps your DeepSeek balance, today's usage, and ChatGPT / Claude quota within sight.",
+  "version": "0.3.0",
+  "description": "A DeepSeek Harness sidebar plugin that keeps your DeepSeek balance, today's usage, and ChatGPT / Claude quota within sight, with optional low-balance SMS alerts.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -9,7 +9,9 @@
     "balance",
     "quota",
     "chatgpt",
-    "claude"
+    "claude",
+    "sms",
+    "aliyun"
   ],
   "type": "module",
   "main": "index.js",
@@ -33,7 +35,7 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check index.js && node --check client.js && node --check lib/core.js && node --check lib/service.js && node --check lib/network.js"
+    "check": "node --check index.js && node --check client.js && node --check lib/core.js && node --check lib/service.js && node --check lib/network.js && node --check lib/alerts.js"
   },
   "engines": {
     "node": ">=20"

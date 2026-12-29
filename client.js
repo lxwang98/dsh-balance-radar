@@ -20,9 +20,11 @@ window.__ModuleLoader__.load({
 
     const NS = 'balanceRadar'
     const API_PATH = '/_dsh/balance-radar/api/snapshot'
+    const ALERTS_API_PATH = '/_dsh/balance-radar/api/alerts'
     const POLL_MS = 10_000
     const RETRY_MS = 3_000
     const REQUEST_TIMEOUT_MS = 20_000
+    const SMS_REQUEST_TIMEOUT_MS = 15_000
 
     const ZH = {
       title: '余额雷达',
@@ -40,6 +42,60 @@ window.__ModuleLoader__.load({
       todayUsageNeedsLogin: '登录 DeepSeek 官方账号后可查看今日用量。',
       todayUsageUnavailable: '今日用量暂时无法获取，不影响余额显示。',
       todayUsageMeta: '{tokens} tokens · {requests} 次请求',
+      smsTitle: '低余额短信提醒',
+      smsManage: '设置',
+      smsNotLoaded: '短信提醒状态暂未读取',
+      smsNotSet: '未设置手机号，点击设置',
+      smsNotSetShort: '尚未设置手机号',
+      smsOff: '提醒已关闭',
+      smsReady: '已开启 · 低于 {threshold} 发短信至 {phone}',
+      smsIncomplete: '待完成配置 · 还缺 {fields}',
+      smsPromptTitle: '开启低余额短信提醒',
+      smsPromptIntro: '请输入接收提醒的手机号。余额低于阈值时，会通过阿里云短信发送一条通知。',
+      smsEditIntro: '修改接收提醒的手机号或阈值。凭据只保存在本机 DSH 凭据库中，不会回显到页面。',
+      smsPhone: '手机号',
+      smsPhonePlaceholder: '11 位中国大陆手机号',
+      smsPhoneSaved: '已保存：{phone}（留空保持不变）',
+      smsThreshold: '提醒阈值（余额显示币种）',
+      smsThresholdHint: '余额严格低于此数值时提醒，默认 5.00（不换算汇率）。',
+      smsEnabled: '启用短信提醒',
+      smsAliyunTitle: '阿里云短信配置',
+      smsAliyunNote: '需要先在阿里云开通短信服务，并审核通过短信签名与模板。模板变量：${provider}、${balance}、${currency}、${threshold}。',
+      smsAccessKeyId: 'AccessKey ID',
+      smsAccessKeySecret: 'AccessKey Secret',
+      smsSignName: '短信签名',
+      smsTemplateCode: '模板代码',
+      smsFieldSaved: '已保存（留空保持不变）',
+      smsTest: '发送测试短信',
+      smsTesting: '发送中…',
+      smsSaving: '保存中…',
+      smsSave: '保存设置',
+      smsDone: '完成',
+      smsCancel: '取消',
+      smsSaved: '设置已保存。',
+      smsTestSent: '测试短信已发送，请查看手机。',
+      smsNeverDelivered: '尚未发送短信',
+      smsLastOk: '最近发送 {time} 成功',
+      smsLastFailed: '最近发送 {time} 失败（{code}）',
+      smsOneTimeNote: '同一余额低点只提醒一次；余额回升后再次跌破才会重新提醒。',
+      smsMissingPhone: '手机号',
+      smsMissingAccessKeyId: 'AccessKey ID',
+      smsMissingAccessKeySecret: 'AccessKey Secret',
+      smsMissingSignName: '短信签名',
+      smsMissingTemplateCode: '模板代码',
+      smsMissingThreshold: '阈值',
+      smsListSep: '、',
+      smsInvalidPhone: '手机号格式不正确，请输入 11 位中国大陆手机号。',
+      smsInvalidThreshold: '阈值格式不正确，请输入大于 0 且不超过 1000000 的金额（最多两位小数）。',
+      smsInvalidField: '有一项阿里云配置过长或格式不正确。',
+      smsSaveFailed: '保存设置失败，请稍后重试。',
+      smsUnavailable: '凭据服务尚未就绪，无法保存设置。',
+      smsConfigIncomplete: '请先补全阿里云短信配置。',
+      smsDisabled: '短信提醒已关闭。',
+      smsProviderRejected: '阿里云短信返回错误：{code}',
+      smsNetworkError: '网络错误，请检查网络后重试。',
+      smsTimeout: '短信请求超时，请稍后重试。',
+      smsRequestFailed: '短信请求失败：{code}',
       quota: '额度',
       extraUsage: '额外用量',
       extraUsageOff: '额外用量未开启',
@@ -124,6 +180,60 @@ window.__ModuleLoader__.load({
       todayUsageNeedsLogin: 'Sign in to a DeepSeek official account to see today’s usage.',
       todayUsageUnavailable: 'Today’s usage is temporarily unavailable. Your balance is unaffected.',
       todayUsageMeta: '{tokens} tokens · {requests} requests',
+      smsTitle: 'Low-balance SMS alerts',
+      smsManage: 'Set up',
+      smsNotLoaded: 'SMS alert status is not available yet',
+      smsNotSet: 'No phone number set — click to set up',
+      smsNotSetShort: 'No phone number set yet',
+      smsOff: 'Alerts are turned off',
+      smsReady: 'On · text {phone} when balance is below {threshold}',
+      smsIncomplete: 'Setup incomplete · missing {fields}',
+      smsPromptTitle: 'Set up low-balance SMS alerts',
+      smsPromptIntro: 'Enter the phone number that should receive alerts. When the balance falls below your threshold, an SMS is sent through Aliyun SMS.',
+      smsEditIntro: 'Change the alert phone number or threshold. Credentials stay in the local DSH credential store and are never shown again.',
+      smsPhone: 'Phone number',
+      smsPhonePlaceholder: '11-digit mainland China mobile number',
+      smsPhoneSaved: 'Saved: {phone} (leave blank to keep)',
+      smsThreshold: 'Alert threshold (balance currency)',
+      smsThresholdHint: 'Alerts fire when the balance is strictly below this amount. Default: 5.00 (no FX conversion).',
+      smsEnabled: 'Enable SMS alerts',
+      smsAliyunTitle: 'Aliyun SMS settings',
+      smsAliyunNote: 'You need an active Aliyun SMS service and an approved sign name and template. Template variables: ${provider}, ${balance}, ${currency}, ${threshold}.',
+      smsAccessKeyId: 'AccessKey ID',
+      smsAccessKeySecret: 'AccessKey Secret',
+      smsSignName: 'SMS sign name',
+      smsTemplateCode: 'Template code',
+      smsFieldSaved: 'Saved (leave blank to keep)',
+      smsTest: 'Send test SMS',
+      smsTesting: 'Sending…',
+      smsSaving: 'Saving…',
+      smsSave: 'Save settings',
+      smsDone: 'Done',
+      smsCancel: 'Cancel',
+      smsSaved: 'Settings saved.',
+      smsTestSent: 'Test SMS sent. Check your phone.',
+      smsNeverDelivered: 'No SMS sent yet',
+      smsLastOk: 'Last sent {time}: delivered',
+      smsLastFailed: 'Last sent {time}: failed ({code})',
+      smsOneTimeNote: 'Each low-balance episode triggers once. It re-arms only after the balance recovers above the threshold.',
+      smsMissingPhone: 'phone number',
+      smsMissingAccessKeyId: 'AccessKey ID',
+      smsMissingAccessKeySecret: 'AccessKey Secret',
+      smsMissingSignName: 'SMS sign name',
+      smsMissingTemplateCode: 'template code',
+      smsMissingThreshold: 'threshold',
+      smsListSep: ', ',
+      smsInvalidPhone: 'Enter a valid 11-digit mainland China mobile number.',
+      smsInvalidThreshold: 'Enter a threshold above 0 and at most 1000000, with at most two decimals.',
+      smsInvalidField: 'One of the Aliyun values is too long or invalid.',
+      smsSaveFailed: 'Could not save settings. Please try again.',
+      smsUnavailable: 'The credential service is not ready, so settings cannot be saved.',
+      smsConfigIncomplete: 'Complete the Aliyun SMS settings first.',
+      smsDisabled: 'SMS alerts are turned off.',
+      smsProviderRejected: 'Aliyun SMS rejected the request: {code}',
+      smsNetworkError: 'Network error. Check your connection and try again.',
+      smsTimeout: 'The SMS request timed out. Please try again.',
+      smsRequestFailed: 'SMS request failed: {code}',
       quota: 'Quota',
       extraUsage: 'Extra usage',
       extraUsageOff: 'Extra usage is off',
@@ -228,6 +338,27 @@ window.__ModuleLoader__.load({
       invalid_response: 'hintInvalid',
       internal_error: 'hintInternal',
       backend: 'hintBackend',
+    }
+
+    const ALERT_FIELD_KEYS = {
+      phone: 'smsMissingPhone',
+      accessKeyId: 'smsMissingAccessKeyId',
+      accessKeySecret: 'smsMissingAccessKeySecret',
+      signName: 'smsMissingSignName',
+      templateCode: 'smsMissingTemplateCode',
+      threshold: 'smsMissingThreshold',
+    }
+
+    const ALERT_ERROR_KEYS = {
+      invalid_phone: 'smsInvalidPhone',
+      invalid_threshold: 'smsInvalidThreshold',
+      invalid_field: 'smsInvalidField',
+      save_failed: 'smsSaveFailed',
+      unavailable: 'smsUnavailable',
+      config_incomplete: 'smsConfigIncomplete',
+      disabled: 'smsDisabled',
+      timeout: 'smsTimeout',
+      network: 'smsNetworkError',
     }
 
     const KIND_BRAND = {
@@ -375,6 +506,39 @@ window.__ModuleLoader__.load({
 .br-section--primary .br-window-remaining{font-size:14.5px;line-height:20px;font-weight:690;letter-spacing:-.01em}
 .br-quota-note{font-size:11px;line-height:17px;color:var(--br-sub);padding:0 0 10px}
 @media (prefers-reduced-motion: reduce){.br-card-top-chevron svg{transition:none}}
+.br-sms-section{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-top:1px solid var(--dsw-alias-border-l1);padding-top:11px;margin-top:2px}
+.br-sms-summary{font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;min-width:0;flex:1}
+.br-sms-summary-title{font-size:12px;font-weight:640;color:var(--dsw-alias-label-primary);margin-bottom:2px}
+.br-sms-open{appearance:none;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;line-height:16px;padding:3px 9px;min-height:27px;white-space:nowrap;cursor:pointer;flex:none}
+.br-sms-open:hover{background:var(--br-hover)}
+.br-sms-open:focus-visible,.br-sms-primary:focus-visible,.br-input:focus-visible,.br-sms-check input:focus-visible{outline:2px solid var(--br-accent);outline-offset:2px}
+.br-sms-modal{left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(484px,calc(100vw - 24px));max-height:calc(100vh - 32px);z-index:2147483601;--br-sub:var(--dsw-alias-label-secondary)}
+.br-sms-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:9px}
+.br-sms-modal-title{font-size:16px;line-height:22px;font-weight:680;letter-spacing:-.01em;margin:0;color:var(--dsw-alias-label-primary)}
+.br-sms-modal-intro{font-size:11.5px;line-height:18px;color:var(--br-sub);margin:0 0 11px}
+.br-sms-form{display:flex;flex-direction:column;gap:9px}
+.br-sms-field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.br-sms-label{font-size:11px;line-height:16px;font-weight:620;color:var(--dsw-alias-label-primary)}
+.br-sms-input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;padding:6px 8px;min-height:31px}
+.br-sms-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:1}
+.br-sms-input:disabled{opacity:.58}
+.br-sms-group{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-layer-2)}
+.br-sms-group-title{font-size:11.5px;line-height:16px;font-weight:660;color:var(--dsw-alias-label-primary)}
+.br-sms-check{display:flex;align-items:center;gap:6px;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary);cursor:pointer}
+.br-sms-check input{accent-color:var(--br-accent);width:14px;height:14px;margin:0}
+.br-sms-help{font-size:10.5px;line-height:16px;color:var(--br-sub);margin:0;overflow-wrap:anywhere}
+.br-sms-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:4px}
+.br-sms-actions-right{display:inline-flex;align-items:center;gap:7px;margin-left:auto}
+.br-sms-btn{appearance:none;font:inherit;font-size:11.5px;line-height:16px;padding:5px 11px;min-height:30px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.br-sms-btn:hover{background:var(--br-hover)}
+.br-sms-btn:disabled{opacity:.55;cursor:default}
+.br-sms-primary{background:var(--br-accent);border-color:var(--br-accent);color:var(--dsw-alias-bg-base)}
+.br-sms-primary:hover{background:var(--br-accent)}
+.br-sms-notice{font-size:11px;line-height:17px;margin:0 0 9px;padding:6px 8px;border-radius:8px;background:var(--br-accent-soft);color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
+.br-sms-notice--error{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}
+.br-sms-status{margin:9px 0 0;padding-top:9px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;line-height:17px;color:var(--br-sub);overflow-wrap:anywhere}
+.br-sms-status b{color:var(--dsw-alias-label-primary);font-weight:640}
+.br-sms-error-text{color:var(--dsw-alias-state-error-primary)}
 `
 
     function readService(ctx, serviceName) {
@@ -548,6 +712,32 @@ window.__ModuleLoader__.load({
       return payload
     }
 
+    async function callAlertAction(payload) {
+      const controller = new AbortController()
+      const timer = window.setTimeout(() => {
+        try { controller.abort() } catch { /* already finished */ }
+      }, SMS_REQUEST_TIMEOUT_MS)
+      try {
+        const response = await fetch(ALERTS_API_PATH, {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        })
+        let result = null
+        try { result = await response.json() } catch { result = null }
+        if (!result || typeof result !== 'object') return { ok: false, errorCode: 'backend' }
+        return result
+      } catch (error) {
+        if (error && error.name === 'AbortError') return { ok: false, errorCode: 'timeout' }
+        return { ok: false, errorCode: 'network' }
+      } finally {
+        window.clearTimeout(timer)
+      }
+    }
+
     // These errors usually mean the path to the provider is temporarily down
     // (for example while a VPN changes route). Keep the last successful result
     // on screen instead of replacing it with an error card.
@@ -710,7 +900,13 @@ window.__ModuleLoader__.load({
         run(true)
       }, [run])
 
-      return { state, refresh }
+      const setAlerts = useCallback((alerts) => {
+        setState((previous) => previous.snapshot
+          ? { ...previous, snapshot: { ...previous.snapshot, alerts } }
+          : previous)
+      }, [])
+
+      return { state, refresh, setAlerts }
     }
 
     // ---------- formatting helpers ----------
@@ -801,6 +997,46 @@ window.__ModuleLoader__.load({
         tokens: formatUsageCount(usage.tokens, tag),
         requests: formatUsageCount(usage.requests, tag),
       })
+    }
+
+    function smsMissingText(alerts, t) {
+      const missing = Array.isArray(alerts?.missing) ? alerts.missing : []
+      return missing.map((field) => ALERT_FIELD_KEYS[field] ? t(ALERT_FIELD_KEYS[field]) : field).join(t('smsListSep'))
+    }
+
+    function smsSummaryText(alerts, t, tag) {
+      if (!alerts) return t('smsNotLoaded')
+      if (!alerts.configured) return t('smsNotSet')
+      if (alerts.enabled === false) return t('smsOff')
+      if (alerts.ready) {
+        return t('smsReady', {
+          threshold: formatMoney(alerts.threshold || '5.00', 'CNY', tag),
+          phone: alerts.phoneMasked || '—',
+        })
+      }
+      return t('smsIncomplete', { fields: smsMissingText(alerts, t) })
+    }
+
+    function smsDeliveryText(alerts, t, tag) {
+      const last = alerts?.lastDelivery
+      if (!last) return t('smsNeverDelivered')
+      let time = ''
+      try {
+        time = new Intl.DateTimeFormat(tag || 'en', {
+          month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        }).format(new Date(last.at))
+      } catch {
+        time = new Date(last.at).toLocaleString()
+      }
+      if (last.ok === true) return t('smsLastOk', { time })
+      return t('smsLastFailed', { time, code: last.errorCode || 'unknown' })
+    }
+
+    function smsErrorText(result, t) {
+      const code = typeof result?.errorCode === 'string' && result.errorCode ? result.errorCode : 'unknown'
+      if (ALERT_ERROR_KEYS[code]) return t(ALERT_ERROR_KEYS[code])
+      if (code.startsWith('aliyun_')) return t('smsProviderRejected', { code: code.slice(7) })
+      return t('smsRequestFailed', { code })
     }
 
     function percent(value) {
@@ -1177,7 +1413,174 @@ window.__ModuleLoader__.load({
         h('div', { className: 'br-today-hint' }, ok ? t('todayUsageNote') : todayUsageHint(usage, t)))
     }
 
-    function PopoverContent({ snapshot, state, t, tag, open, anchor, anchorRef, dialogRef, closeBtnRef, closePanel, refresh, onDialogKeyDown }) {
+    function SmsAlertSection({ alerts, t, tag, onOpen }) {
+      return h('section', { className: 'br-sms-section' },
+        h('div', { className: 'br-sms-summary' },
+          h('div', { className: 'br-sms-summary-title' }, t('smsTitle')),
+          smsSummaryText(alerts, t, tag)),
+        h('button', { type: 'button', className: 'br-sms-open', onClick: onOpen }, t('smsManage')))
+    }
+
+    function SmsSettingsDialog({ alerts, t, tag, onClose, onChanged }) {
+      const [status, setStatus] = useState(alerts || null)
+      const current = status || alerts || null
+      const [form, setForm] = useState(() => ({
+        phone: '',
+        threshold: alerts?.threshold || '5.00',
+        enabled: alerts?.enabled !== false,
+        accessKeyId: '',
+        accessKeySecret: '',
+        signName: '',
+        templateCode: '',
+      }))
+      const [busy, setBusy] = useState('')
+      const [notice, setNotice] = useState(null)
+      const firstFieldRef = useRef(null)
+
+      useEffect(() => {
+        const focusTimer = window.setTimeout(() => {
+          try { firstFieldRef.current && firstFieldRef.current.focus({ preventScroll: true }) } catch { /* best effort */ }
+        }, 0)
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape' && !busy) {
+            event.preventDefault()
+            event.stopPropagation()
+            onClose()
+          }
+        }
+        document.addEventListener('keydown', onKeyDown, true)
+        return () => {
+          window.clearTimeout(focusTimer)
+          document.removeEventListener('keydown', onKeyDown, true)
+        }
+      }, [busy, onClose])
+
+      const fieldSaved = (name) => Boolean(current && Array.isArray(current.missing) && !current.missing.includes(name))
+      const fieldPlaceholder = (name) => fieldSaved(name) ? t('smsFieldSaved') : ''
+      const setField = (name) => (event) => {
+        const value = event.target.value
+        setForm((previous) => ({ ...previous, [name]: value }))
+      }
+
+      async function save() {
+        if (busy) return
+        setBusy('save')
+        setNotice(null)
+        const settings = { enabled: form.enabled, threshold: form.threshold.trim() }
+        if (form.phone.trim()) settings.phone = form.phone.trim()
+        for (const name of ['accessKeyId', 'accessKeySecret', 'signName', 'templateCode']) {
+          if (form[name].trim()) settings[name] = form[name].trim()
+        }
+        const result = await callAlertAction({ action: 'save', settings })
+        if (result.ok && result.alerts) {
+          setStatus(result.alerts)
+          onChanged(result.alerts)
+          setForm((previous) => ({
+            ...previous,
+            phone: '',
+            threshold: result.alerts.threshold || previous.threshold,
+            enabled: result.alerts.enabled !== false,
+            accessKeyId: '',
+            accessKeySecret: '',
+            signName: '',
+            templateCode: '',
+          }))
+          setNotice({ kind: 'ok', text: t('smsSaved') })
+        } else {
+          setNotice({ kind: 'error', text: smsErrorText(result, t) })
+        }
+        setBusy('')
+      }
+
+      async function test() {
+        if (busy) return
+        setBusy('test')
+        setNotice(null)
+        const result = await callAlertAction({ action: 'test' })
+        if (result.alerts) {
+          setStatus(result.alerts)
+          onChanged(result.alerts)
+        }
+        setNotice(result.ok
+          ? { kind: 'ok', text: t('smsTestSent') }
+          : { kind: 'error', text: smsErrorText(result, t) })
+        setBusy('')
+      }
+
+      const closeIfIdle = () => { if (!busy) onClose() }
+      const phonePlaceholder = current?.phoneMasked
+        ? t('smsPhoneSaved', { phone: current.phoneMasked })
+        : t('smsPhonePlaceholder')
+      const summaryLine = current?.configured ? smsSummaryText(current, t, tag) : t('smsNotSetShort')
+
+      const textField = (name, labelKey, type, placeholder, ref) => h('label', { className: 'br-sms-field' },
+        h('span', { className: 'br-sms-label' }, t(labelKey)),
+        h('input', {
+          ref: ref || undefined,
+          className: 'br-sms-input',
+          name,
+          type: type || 'text',
+          autoComplete: name === 'phone' ? 'tel' : 'off',
+          spellCheck: false,
+          value: form[name],
+          placeholder: placeholder || '',
+          disabled: Boolean(busy),
+          onChange: setField(name),
+        }))
+
+      return ReactDOM.createPortal(
+        h(React.Fragment, null,
+          h('div', { className: 'br-backdrop', onMouseDown: (event) => { if (event.button === 0) closeIfIdle() } }),
+          h('section', {
+            className: 'br-pop br-sms-modal',
+            role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'br-sms-title', tabIndex: -1,
+          },
+          h('div', { className: 'br-sms-modal-head' },
+            h('h2', { className: 'br-sms-modal-title', id: 'br-sms-title' }, t('smsPromptTitle')),
+            h('button', {
+              type: 'button', className: 'br-iconbtn', 'aria-label': t('close'), title: t('close'),
+              disabled: Boolean(busy), onClick: closeIfIdle,
+            }, CloseIcon())),
+          h('p', { className: 'br-sms-modal-intro' },
+            current?.configured ? t('smsEditIntro') : t('smsPromptIntro')),
+          notice ? h('div', {
+            className: 'br-sms-notice' + (notice.kind === 'error' ? ' br-sms-notice--error' : ''),
+            role: 'status',
+          }, notice.text) : null,
+          h('form', { className: 'br-sms-form', onSubmit: (event) => { event.preventDefault(); void save() } },
+            textField('phone', 'smsPhone', 'tel', phonePlaceholder, firstFieldRef),
+            textField('threshold', 'smsThreshold', 'text', '5.00'),
+            h('p', { className: 'br-sms-help' }, t('smsThresholdHint')),
+            h('label', { className: 'br-sms-check' },
+              h('input', {
+                type: 'checkbox', checked: form.enabled, disabled: Boolean(busy),
+                onChange: (event) => { const checked = event.target.checked; setForm((previous) => ({ ...previous, enabled: checked })) },
+              }),
+              t('smsEnabled')),
+            h('div', { className: 'br-sms-group' },
+              h('div', { className: 'br-sms-group-title' }, t('smsAliyunTitle')),
+              h('p', { className: 'br-sms-help' }, t('smsAliyunNote')),
+              textField('accessKeyId', 'smsAccessKeyId', 'text', fieldPlaceholder('accessKeyId')),
+              textField('accessKeySecret', 'smsAccessKeySecret', 'password', fieldPlaceholder('accessKeySecret')),
+              textField('signName', 'smsSignName', 'text', fieldPlaceholder('signName')),
+              textField('templateCode', 'smsTemplateCode', 'text', fieldPlaceholder('templateCode'))),
+            h('div', { className: 'br-sms-actions' },
+              h('button', {
+                type: 'button', className: 'br-sms-btn', disabled: Boolean(busy) || current?.ready !== true,
+                onClick: () => void test(),
+              }, t(busy === 'test' ? 'smsTesting' : 'smsTest')),
+              h('div', { className: 'br-sms-actions-right' },
+                h('button', { type: 'button', className: 'br-sms-btn', disabled: Boolean(busy), onClick: closeIfIdle }, t('smsDone')),
+                h('button', { type: 'submit', className: 'br-sms-btn br-sms-primary', disabled: Boolean(busy) },
+                  t(busy === 'save' ? 'smsSaving' : 'smsSave'))))),
+          h('div', { className: 'br-sms-status' },
+            h('div', null, h('b', null, t('smsTitle')), ' · ', summaryLine),
+            current?.configured ? h('div', null, smsDeliveryText(current, t, tag)) : null,
+            current?.configured ? h('div', null, t('smsOneTimeNote')) : null))),
+        document.body)
+    }
+
+    function PopoverContent({ snapshot, state, t, tag, open, anchor, anchorRef, dialogRef, closeBtnRef, closePanel, refresh, onDialogKeyDown, alerts, onOpenSms }) {
       const kind = snapshot?.kind || 'other'
       const errorCode = state.error || (snapshot && snapshot.status !== 'ok' ? (snapshot.errorCode || 'errUnknown') : null)
       const hasError = Boolean(errorCode)
@@ -1266,6 +1669,9 @@ window.__ModuleLoader__.load({
           }
           if (snapshot.kind === 'deepseek') {
             children.push(h(TodayUsage, { key: 'today-usage', usage: snapshot.todayUsage, t, tag }))
+            children.push(h(SmsAlertSection, {
+              key: 'sms-alerts', alerts, t, tag, onOpen: onOpenSms,
+            }))
           }
           if (snapshot.spend) children.push(h(ExtraUsage, { key: 'extra', spend: snapshot.spend, t, tag }))
         }
@@ -1300,8 +1706,10 @@ window.__ModuleLoader__.load({
         const tag = localeTag(ctx)
         const wide = props.wide !== false
         const sessionId = useActiveSessionId(ctx)
-        const { state, refresh } = useBalanceSnapshot(ctx, sessionId)
+        const { state, refresh, setAlerts } = useBalanceSnapshot(ctx, sessionId)
         const [open, setOpen] = useState(false)
+        const [smsOpen, setSmsOpen] = useState(false)
+        const smsPromptedRef = useRef(false)
         const [anchor, setAnchor] = useState(null)
         const buttonRef = useRef(null)
         const dialogRef = useRef(null)
@@ -1321,10 +1729,33 @@ window.__ModuleLoader__.load({
           setOpen(true)
         }, [])
 
+        const closeSms = useCallback(() => {
+          setSmsOpen(false)
+          window.setTimeout(() => {
+            try { buttonRef.current && buttonRef.current.focus({ preventScroll: true }) } catch { /* best effort */ }
+          }, 0)
+        }, [])
+
+        const openSms = useCallback(() => {
+          setOpen(false)
+          setSmsOpen(true)
+        }, [])
+
         const toggle = useCallback(() => {
           if (open) closePanel()
           else openPanel()
         }, [open, closePanel, openPanel])
+
+        const alerts = state.snapshot?.alerts || null
+
+        useEffect(() => {
+          if (!alerts || smsPromptedRef.current) return
+          smsPromptedRef.current = true
+          if (alerts.configured === false) {
+            setOpen(false)
+            setSmsOpen(true)
+          }
+        }, [alerts])
 
         useEffect(() => {
           if (!open) return undefined
@@ -1416,7 +1847,12 @@ window.__ModuleLoader__.load({
           open && anchor
             ? h(PopoverContent, {
               snapshot: snap, state, t, tag, open, anchor, anchorRef: buttonRef, dialogRef, closeBtnRef,
-              closePanel, refresh, onDialogKeyDown,
+              closePanel, refresh, onDialogKeyDown, alerts, onOpenSms: openSms,
+            })
+            : null,
+          smsOpen
+            ? h(SmsSettingsDialog, {
+              alerts, t, tag, onClose: closeSms, onChanged: setAlerts,
             })
             : null)
       }
@@ -1462,6 +1898,10 @@ window.__ModuleLoader__.load({
       isRetryableSnapshot,
       todayUsageText,
       todayUsageMeta,
+      smsMissingText,
+      smsSummaryText,
+      smsDeliveryText,
+      smsErrorText,
     }
     exports.inject = ['slots', 'locale']
     exports.apply = apply
