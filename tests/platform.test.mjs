@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { access, readFile } from 'node:fs/promises'
+import { EventEmitter } from 'node:events'
 import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
@@ -12,10 +13,56 @@ async function readJson(relativePath) {
   return JSON.parse(await readFile(path.join(ROOT, relativePath), 'utf8'))
 }
 
+// DSH hands raw handler routes Node's IncomingMessage/ServerResponse rather
+// than Fetch Request/Response. Keep this fake minimal but faithful enough to
+// exercise the actual POST body and response paths used by the desktop host.
+async function invokeAlertHandler(route, { method = 'GET', body = '', headers = {} } = {}) {
+  assert.equal(typeof route?.handler, 'function')
+  const request = new EventEmitter()
+  request.method = method
+  request.headers = headers
+  let finish
+  const finished = new Promise((resolve) => { finish = resolve })
+  const chunks = []
+  const response = {
+    statusCode: 200,
+    headers: {},
+    writableEnded: false,
+    destroyed: false,
+    writeHead(status, responseHeaders = {}) {
+      this.statusCode = status
+      this.headers = { ...responseHeaders }
+      return this
+    },
+    end(chunk) {
+      if (this.writableEnded) return
+      this.writableEnded = true
+      if (chunk !== undefined) chunks.push(Buffer.from(chunk))
+      finish()
+    },
+  }
+  const running = Promise.resolve(route.handler(request, response))
+  queueMicrotask(() => {
+    if (method !== 'GET' && method !== 'HEAD') {
+      if (body.length) request.emit('data', Buffer.from(body))
+    }
+    request.emit('end')
+  })
+  await running
+  await finished
+  const text = Buffer.concat(chunks).toString('utf8')
+  return {
+    status: response.statusCode,
+    headers: response.headers,
+    text,
+    body: text ? JSON.parse(text) : null,
+  }
+}
+
 test('bundle manifest has a loadable host, client, patch, icon, locales and docs', async () => {
   const pkg = await readJson('package.json')
   assert.equal(pkg.name, 'dsh-balance-radar')
-  assert.equal(pkg.version, '0.4.0')
+  assert.equal(pkg.version, '0.4.1')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.main, 'index.js')
   assert.equal(pkg.exports['.'], './index.js')
@@ -441,9 +488,13 @@ test('local host route mounts on webServer with required auth and returns saniti
 
   const routes = []
   const observedClientMeta = []
+  const credentialStore = new Map()
   const services = {
     credentials: {
-      async resolve() { return undefined },
+      async resolve(ref) {
+        return credentialStore.has(ref) ? { value: credentialStore.get(ref), source: 'stored' } : undefined
+      },
+      async set(ref, value) { credentialStore.set(ref, value) },
       async readRecord() { return undefined },
     },
     sessions: { get() { return undefined } },
@@ -480,8 +531,10 @@ test('local host route mounts on webServer with required auth and returns saniti
   for (const route of routes) {
     assert.equal(route.kind, 'exact')
     assert.equal(route.auth, 'required')
-    assert.equal(typeof route.resource, 'function')
   }
+  assert.equal(typeof snapshotRoute.resource, 'function')
+  assert.equal(typeof alertsRoute.handler, 'function')
+  assert.equal(alertsRoute.resource, undefined, 'alerts must use a raw handler because DSH resource routes reject POST')
 
   const meta = encodeURIComponent(JSON.stringify({
     version: '0.3.0-rc.5',
@@ -513,8 +566,54 @@ test('local host route mounts on webServer with required auth and returns saniti
   assert.equal(JSON.stringify(body).includes('must be discarded'), false)
   assert.equal(warnings.length, 0)
 
-  const alertsResponse = await alertsRoute.resource(new Request(`http://127.0.0.1:26869${ALERTS_API_PATH}`))
+  const alertsResponse = await invokeAlertHandler(alertsRoute)
   assert.equal(alertsResponse.status, 200)
-  assert.equal(alertsResponse.headers.get('cache-control'), 'no-store')
-  assert.equal((await alertsResponse.json()).configured, false)
+  assert.equal(alertsResponse.headers['cache-control'], 'no-store')
+  assert.equal(alertsResponse.body.configured, false)
+
+  // Regression: v0.4.0 used a resource route for these POSTs. DSH rejects
+  // non-GET/HEAD resource requests with an empty 405 before plugin code runs,
+  // which the browser previously surfaced as the generic "backend" error.
+  const invalidJson = await invokeAlertHandler(alertsRoute, { method: 'POST', body: '{' })
+  assert.equal(invalidJson.status, 400)
+  assert.deepEqual(invalidJson.body, { ok: false, errorCode: 'invalid_request' })
+  const badMethod = await invokeAlertHandler(alertsRoute, { method: 'PUT', body: '{}' })
+  assert.equal(badMethod.status, 405)
+  assert.equal(badMethod.headers.allow, 'GET, HEAD, POST')
+  assert.deepEqual(badMethod.body, { ok: false, errorCode: 'method_not_allowed' })
+  const oversized = await invokeAlertHandler(alertsRoute, { method: 'POST', body: 'x'.repeat(32_769) })
+  assert.equal(oversized.status, 413)
+  assert.deepEqual(oversized.body, { ok: false, errorCode: 'payload_too_large' })
+  const invalidAction = await invokeAlertHandler(alertsRoute, { method: 'POST', body: JSON.stringify({ action: 'other' }) })
+  assert.equal(invalidAction.status, 400)
+  assert.deepEqual(invalidAction.body, { ok: false, errorCode: 'invalid_request' })
+
+  // A valid save must pass through the actual Node handler, persist through
+  // the credentials mock, and return a sanitised status to the browser.
+  const smtpSecret = 'authorization-code-for-test'
+  const saveResponse = await invokeAlertHandler(alertsRoute, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      action: 'save',
+      settings: {
+        emailEnabled: true,
+        emailTo: 'doctoral.student@qq.com',
+        smtpHost: 'smtp.qq.com',
+        smtpPort: 465,
+        smtpEncryption: 'ssl',
+        smtpUser: 'Sender@qq.com',
+        smtpPassword: smtpSecret,
+      },
+    }),
+  })
+  assert.equal(saveResponse.status, 200)
+  assert.equal(saveResponse.body.ok, true)
+  assert.equal(saveResponse.body.alerts.email.ready, true)
+  assert.equal(saveResponse.text.includes(smtpSecret), false)
+  assert.equal(saveResponse.headers['cache-control'], 'no-store')
+  const alertsAfterSave = await invokeAlertHandler(alertsRoute)
+  assert.equal(alertsAfterSave.body.email.ready, true)
+  assert.equal(alertsAfterSave.body.email.configured, true)
+  assert.equal(alertsAfterSave.body.email.addressMasked, 'doc***@qq.com')
 })

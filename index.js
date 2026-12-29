@@ -27,6 +27,40 @@ export const inject = ['webServer', 'credentials', 'sessions', 'agentDefaultMode
 
 export const API_PATH = '/_dsh/balance-radar/api/snapshot'
 export const ALERTS_API_PATH = '/_dsh/balance-radar/api/alerts'
+export const ALERTS_BODY_LIMIT = 32 * 1024
+
+/**
+ * DSH resource routes only admit GET/HEAD. Mutating requests must use a raw
+ * handler, so read the small JSON body ourselves with a strict byte limit.
+ */
+function readAlertRequestBody(request) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let bytes = 0
+    const chunks = []
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+    request.on('data', (chunk) => {
+      if (settled) return
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      bytes += buffer.length
+      if (bytes > ALERTS_BODY_LIMIT) {
+        fail(Object.assign(new Error('alert request body too large'), { code: 'payload_too_large' }))
+        return
+      }
+      chunks.push(buffer)
+    })
+    request.on('end', () => {
+      if (settled) return
+      settled = true
+      resolve(Buffer.concat(chunks).toString('utf8'))
+    })
+    request.on('error', fail)
+  })
+}
 
 /**
  * @param {import('@deepseek-ai/cordis').Context} ctx
@@ -140,32 +174,63 @@ export function apply(ctx) {
     }
   }
 
-  const alertsResource = async (request) => {
+  const sendNodeJson = (response, payload, status = 200, extraHeaders = {}) => {
+    if (response.writableEnded || response.destroyed) return
+    const text = JSON.stringify(payload)
+    response.writeHead(status, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': Buffer.byteLength(text),
+      ...responseHeaders,
+      ...extraHeaders,
+    })
+    response.end(text)
+  }
+
+  // `ctx.webServer.register` hands raw Node req/res to a handler. Resource
+  // routes reject every non-GET/HEAD method with an empty 405 before they
+  // reach plugin code, which would make every save/test request look like an
+  // unexplained "backend" failure in the browser.
+  const alertsHandler = async (request, response) => {
     try {
       if (request.method === 'GET' || request.method === 'HEAD') {
-        return json(await alerts.getStatus())
+        sendNodeJson(response, await alerts.getStatus())
+        return
       }
-      if (request.method !== 'POST') return json({ ok: false, errorCode: 'method_not_allowed' }, 405)
-      const text = await request.text()
-      if (text.length > 32_768) return json({ ok: false, errorCode: 'invalid_request' }, 413)
+      if (request.method !== 'POST') {
+        sendNodeJson(response, { ok: false, errorCode: 'method_not_allowed' }, 405, { allow: 'GET, HEAD, POST' })
+        return
+      }
+      const text = await readAlertRequestBody(request)
       let body
-      try { body = JSON.parse(text) } catch { return json({ ok: false, errorCode: 'invalid_request' }, 400) }
+      try {
+        body = JSON.parse(text)
+      } catch {
+        sendNodeJson(response, { ok: false, errorCode: 'invalid_request' }, 400)
+        return
+      }
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        return json({ ok: false, errorCode: 'invalid_request' }, 400)
+        sendNodeJson(response, { ok: false, errorCode: 'invalid_request' }, 400)
+        return
       }
       if (body.action === 'save') {
         const result = await alerts.saveSettings(body.settings)
         if (result.ok) void monitorLowBalance()
-        return json(result, result.ok ? 200 : 400)
+        sendNodeJson(response, result, result.ok ? 200 : 400)
+        return
       }
       if (body.action === 'test') {
         const result = await alerts.sendTest(body.channel)
-        return json(result)
+        sendNodeJson(response, result)
+        return
       }
-      return json({ ok: false, errorCode: 'invalid_request' }, 400)
+      sendNodeJson(response, { ok: false, errorCode: 'invalid_request' }, 400)
     } catch (error) {
+      if (error?.code === 'payload_too_large') {
+        sendNodeJson(response, { ok: false, errorCode: 'payload_too_large' }, 413)
+        return
+      }
       logFailure('alerts API', error)
-      return json({ ok: false, errorCode: 'internal_error' }, 500)
+      sendNodeJson(response, { ok: false, errorCode: 'internal_error' }, 500)
     }
   }
 
@@ -180,7 +245,7 @@ export function apply(ctx) {
     kind: 'exact',
     path: ALERTS_API_PATH,
     auth: 'required',
-    resource: alertsResource,
+    handler: alertsHandler,
   }), 'balance-radar: alerts API')
 
   ctx.effect(() => {

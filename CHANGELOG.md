@@ -2,6 +2,15 @@
 
 本项目采用[语义化版本](https://semver.org/lang/zh-CN/)。GitHub 上的正式版本见 [Releases](https://github.com/lxwang98/dsh-balance-radar/releases)。
 
+## [v0.4.1](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.4.1) — 2026-12-29
+
+### 修复
+
+- 修复低余额提醒设置对话框所有保存、测试按钮都显示“通知请求失败：backend”的问题。v0.4.0 将提醒设置接口注册为 DSH resource 路由，而 DSH 0.4.0-rc.1 对 resource 路由只允许 `GET` / `HEAD`，会在调用插件代码前直接返回空响应的 HTTP 405；客户端解析空响应时只能显示通用 `backend` 错误。该错误不是 SMTP 邮箱或授权码配置错误。
+- 提醒设置接口改为标准 Node HTTP handler，直接处理 JSON POST，保留同源登录鉴权、`Cache-Control: no-store` 与 `X-Content-Type-Options: nosniff`，并限制请求体为 32 KiB。余额快照的只读 resource 路由不变。
+- 自动化离线测试增至 **93 项**：新增回归测试覆盖 Node handler 的 GET 状态、合法保存并返回脱敏邮箱状态、非法 JSON、非法方法和超限请求体。修复后已重新加载本机 DSH 0.4.0-rc.1 插件并通过设置窗口检查。
+- 说明：v0.4.0 未成功保存你在设置对话框中填写的邮箱或凭据，也未通过“发送测试邮件”发出邮件；本版本修复后可重新填写并点击“保存设置”“发送测试邮件”。其余邮件、短信和 PushPlus 发送模块没有变更。
+
 ## [v0.4.0](https://github.com/lxwang98/dsh-balance-radar/releases/tag/v0.4.0) — 2026-12-29
 
 ### 新增
@@ -108,6 +117,10 @@
 - 不自动刷新 OAuth 令牌；令牌失效后需在 DSH 或对应插件中重新登录。
 
 ## English
+
+### v0.4.1 — 2026-12-29
+
+Fixes the `通知请求失败：backend` error shown by every save and test button in the low-balance alert dialog. v0.4.0 mounted its alert settings endpoint as a DSH resource route, but DSH 0.4.0-rc.1 permits only `GET` / `HEAD` on resource routes and returned an empty HTTP 405 before plugin code ran. The client then produced the generic `backend` code when it could not parse the reply. This was not an SMTP credential or mail-server error. The alert endpoint now uses a standard Node HTTP handler for JSON POST requests, with the existing same-origin login authentication, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and a 32 KiB body limit. The read-only snapshot resource is unchanged. The offline suite remains at **93 passing tests** with new regression coverage for handler GET status, a valid save with masked response, invalid JSON, invalid method and oversized body. The fixed build was reloaded and checked in DSH 0.4.0-rc.1. v0.4.0 did not save the email settings entered in the dialog or send a test email; after updating, save the settings and use the test buttons again. No mail, SMS or PushPlus delivery module changed in this release.
 
 ### v0.4.0 — 2026-12-29
 
